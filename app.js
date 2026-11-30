@@ -4120,6 +4120,22 @@ function validateFormNumbers(){
     });
     return errs;
 }
+// Data unit wajib sesuai "Yang Rusak": engine → jenis+kode engine, irrigator → jenis+kode irrigator.
+// Bila kosong (lokasi tidak ada di unit terpasang) → buka panel isi manual & beri pesan.
+function validateUnitFields(){
+    const g=id=>document.getElementById(id).value.trim();
+    const asset=g('f_asset'); const errs=[];
+    const mark=(id,bad)=>document.getElementById(id).classList.toggle('border-red-400',bad);
+    if(asset==='engine'){ const bt=!g('f_engineType'), bc=!g('f_engineCode'); mark('f_engineType',bt); mark('f_engineCode',bc); if(bt||bc) errs.push('Data <b>engine</b> belum lengkap (jenis & kode engine). Lokasi tidak ada di unit terpasang — isi manual di bawah.'); }
+    if(asset==='irrigator'){ const bt=!g('f_irrType'), bc=!g('f_irrCode'); mark('f_irrType',bt); mark('f_irrCode',bc); if(bt||bc) errs.push('Data <b>irrigator</b> belum lengkap (jenis & kode irrigator). Lokasi tidak ada di unit terpasang — isi manual di bawah.'); }
+    if(!g('f_divisi')) errs.push('Divisi wajib diisi.');
+    if(errs.length) toggleUnitFields(true);
+    return errs;
+}
+// Buka panel manual bila ada kolom unit tersembunyi yang ditandai error format angka
+function revealUnitErrors(){
+    if(['f_engineCode','f_irrCode'].some(id=>document.getElementById(id).classList.contains('border-red-400'))) toggleUnitFields(true);
+}
 function openCreateModal(){
     renderLokasiInfo._filledFor = null;
     { const bx=document.getElementById('unitSearchResults'); if(bx){ bx.classList.add('hidden'); bx.innerHTML=''; } }
@@ -4158,7 +4174,9 @@ async function submitCreate(){
     if(!g('f_keterangan')) errs.push('Keterangan Kerusakan wajib diisi (sesuai Google Form).');
     if(!g('f_tingkat')) errs.push('Tingkat Kerusakan wajib dipilih (Ringan/Sedang/Berat).');
     if(!g('f_pic')) errs.push('PIC wajib dipilih (sesuai Google Form).');
-    if(errs.length){ msg.innerHTML=`<span class="text-red-600"><i class="fas fa-triangle-exclamation mr-1"></i>${escapeHtml(errs[0])}</span>`; return; }
+    if(!errs.length) errs.push(...validateUnitFields());
+    revealUnitErrors();
+    if(errs.length){ msg.innerHTML=`<span class="text-red-600"><i class="fas fa-triangle-exclamation mr-1"></i>${/<b>/.test(errs[0])?errs[0]:escapeHtml(errs[0])}</span>`; return; }
     if(window.__writeBusy){ return; } // cegah klik ganda / Enter dua kali
     const payload={
         action:'create',
@@ -4426,8 +4444,9 @@ async function resolveSheetRow(d, fallbackRow){
 }
 async function submitEdit(){
     if(document.getElementById('editMode').value==='create') return submitCreate();
-    const numErrs=validateFormNumbers();
-    if(numErrs.length){ document.getElementById('editMsg').innerHTML=`<span class="text-red-600"><i class="fas fa-triangle-exclamation mr-1"></i>${escapeHtml(numErrs[0])}</span>`; return; }
+    const numErrs=validateFormNumbers(); revealUnitErrors();
+    if(!numErrs.length) numErrs.push(...validateUnitFields());
+    if(numErrs.length){ document.getElementById('editMsg').innerHTML=`<span class="text-red-600"><i class="fas fa-triangle-exclamation mr-1"></i>${/<b>/.test(numErrs[0])?numErrs[0]:escapeHtml(numErrs[0])}</span>`; return; }
     const rawi = parseInt(document.getElementById('editRowIdx').value);
     const sheetRow = document.getElementById('editSheetRow').value;
     const d = rawData[rawi];
