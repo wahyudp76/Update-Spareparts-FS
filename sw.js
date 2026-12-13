@@ -1,5 +1,5 @@
 // PG2 Dashboard service worker — network-first with robust cache-busting
-const CACHE = 'pg2-dashboard-v68';
+const CACHE = 'pg2-dashboard-v69';
 const CACHE_PREFIX = 'pg2-dashboard-v';
 const ASSETS = [
   './',
