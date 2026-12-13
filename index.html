@@ -16,13 +16,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="preconnect" href="https://docs.google.com" crossorigin>
-    <link rel="stylesheet" href="assets/tailwind.css?v=69">
+    <link rel="stylesheet" href="assets/tailwind.css?v=70">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- Konfigurasi situs (edit config.js untuk mengaktifkan fitur global seperti edit/hapus) -->
-    <script>window.APP_VERSION="v69";</script>
-    <script src="config.js?v=69"></script>
+    <script>window.APP_VERSION="v70";</script>
+    <script src="config.js?v=70"></script>
     <style>
         *{font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased}
         /* Tailwind kini dikompilasi statis (assets/tailwind.css) dan dimuat SEBELUM blok ini; pastikan .hidden selalu menang atas display kelas kustom (.chip, .status-badge, dll.) */
@@ -235,6 +235,7 @@
         .dcard .dc-v{font-size:12px;color:#334155}
         .dcard .dc-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-top:8px}
     </style>
+    <link rel="stylesheet" href="operations.css?v=70">
 </head>
 <body>
     <!-- Header -->
@@ -364,10 +365,13 @@
 
         <!-- Tab Navigation -->
         <div id="tabCard" class="card mb-4 overflow-hidden fade-in">
+            <select id="mobileTabs" aria-label="Menu dashboard" onchange="switchTab(this.value)"></select>
             <div class="flex border-b border-slate-200 overflow-x-auto" id="tabNav">
                 <button class="tab-btn active" data-tab="overview" onclick="switchTab('overview')">
                     <span class="tab-icon"><i class="fas fa-gauge-high"></i></span>Ikhtisar
                 </button>
+                <button class="tab-btn" data-tab="outstanding" onclick="switchTab('outstanding')"><span class="tab-icon"><i class="fas fa-hourglass-half"></i></span>Outstanding<span id="badgeOpen" class="tab-badge">0</span></button>
+                <button class="tab-btn" data-tab="performance" onclick="switchTab('performance')"><span class="tab-icon"><i class="fas fa-chart-line"></i></span>Kinerja & Aset</button>
                 <button class="tab-btn" data-tab="damage" onclick="switchTab('damage')">
                     <span class="tab-icon"><i class="fas fa-triangle-exclamation"></i></span>Jenis Kerusakan<span class="tab-badge" id="badgeDamage">0</span>
                 </button>
@@ -399,6 +403,8 @@
         </div>
 
         <!-- ==================== TAB: OVERVIEW ==================== -->
+        <div class="tab-pane" id="tab-outstanding"></div>
+        <div class="tab-pane" id="tab-performance"></div>
         <div class="tab-pane active" id="tab-overview">
             <!-- KPI Row -->
             <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4 kpi-row">
@@ -454,6 +460,7 @@
                 </div>
             </div>
 
+            <div id="opSummary"></div>
             <!-- Trend + Status + Divisi donut -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-4">
                 <div class="card p-4 lg:col-span-7">
@@ -756,7 +763,7 @@
             <div class="mb-3 flex items-center justify-between flex-wrap gap-2">
                 <div>
                     <h2 class="display-font font-bold text-slate-900 text-lg"><i class="fas fa-gears text-teal-600 mr-2"></i>Analisa Kebutuhan Spareparts</h2>
-                    <p class="text-xs text-slate-500 ml-6">Diambil dari kolom <b>Spareparts Yang Dibutuhkan</b> (beberapa item dipisah tanda <b>;</b>). Nama disatukan tanpa membedakan huruf besar/kecil. Semua angka mengikuti filter global (divisi, lokasi, periode, status).</p>
+                    <p class="text-xs text-slate-500 ml-6">Diambil dari kolom <b>Spareparts Yang Dibutuhkan</b> (beberapa item dipisah tanda <b>;</b>). Nama tanpa spesifikasi disatukan: Accu = Aki, Vanbelt = V-Belt. Semua angka mengikuti filter global (divisi, lokasi, periode, status).</p>
                 </div>
                 <div class="flex items-center gap-2 flex-wrap">
                     <label class="text-xs text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200 flex items-center gap-2 cursor-pointer"><input type="checkbox" id="spOpenOnly" onchange="spToggleOpenOnly(this.checked)" class="accent-teal-600">Hanya kebutuhan yang masih terbuka</label>
@@ -767,6 +774,7 @@
                 </div>
             </div>
 
+            <div id="partTrends"></div>
             <div id="spKpis" class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-3"></div>
 
             <div class="grid grid-cols-1 lg:grid-cols-5 gap-3 mb-3">
@@ -1068,7 +1076,10 @@
         </div>
     </div>
 
-    <script src="app.js?v=69"></script>
+    <button hidden id="exitPresentation" onclick="Operations.present()">Keluar presentasi · Esc</button>
+    <script src="ops-metrics.js?v=70"></script>
+    <script src="app.js?v=70"></script>
+    <script src="operations.js?v=70"></script>
     <script>
         // Bersihkan cache HTTP browser lama + service worker lama agar
         // user selalu dapat versi terbaru tanpa perlu Ctrl+Shift+R.
@@ -1079,7 +1090,7 @@
             // Hapus semua CacheStorage bernama lama (v1, v2, v3) sekali saja.
             if ('caches' in window) {
                 caches.keys().then(keys => Promise.all(
-                    keys.filter(k => k.startsWith('pg2-dashboard-') && k !== 'pg2-dashboard-v69').map(k => caches.delete(k))
+                    keys.filter(k => k.startsWith('pg2-dashboard-') && k !== 'pg2-dashboard-v70').map(k => caches.delete(k))
                 )).catch(()=>{});
             }
             if (!('serviceWorker' in navigator)) return;
