@@ -1425,6 +1425,24 @@ function clearSelectedDate() {
 }
 
 // ---------- Stats ----------
+// Format hanya untuk label. Gunakan jumlah asli untuk status dan rasio numerik untuk CSS.
+const percentFormat = new Intl.NumberFormat('id-ID', {style:'percent', maximumFractionDigits:2});
+function formatShare(count, total) {
+    if (!total) return '—';
+    const ratio = count / total;
+    if (count > 0 && ratio < 0.0001) return '<0,01%';
+    if (count < total && ratio > 0.9999) return '>99,99%';
+    return percentFormat.format(ratio);
+}
+function statusInsightHtml(pending, done) {
+    const total = pending + done;
+    if (!total) return 'Tidak ada laporan pada filter ini';
+    if (!pending) return '<span class="text-emerald-600 font-semibold"><i class="fas fa-circle-check mr-1"></i>Semua sudah ditangani · 100% selesai</span>';
+    const warning = pending > done ? 'text-red-600' : 'text-amber-600';
+    const icon = pending > done ? 'fa-triangle-exclamation' : 'fa-circle-info';
+    return `<span class="${warning} font-semibold"><i class="fas ${icon} mr-1"></i>${pending} belum ditangani (${formatShare(pending,total)})</span>`
+        + ` · <span class="text-emerald-600 font-semibold">${formatShare(done,total)} selesai</span>`;
+}
 function updateStats() {
     const t=filteredData.length;
     const loc=new Set(filteredData.map(d=>d.lokasi).filter(v=>v&&v!=='-')).size;
@@ -1433,17 +1451,15 @@ function updateStats() {
     const done=filteredData.filter(d=>d.status==='Selesai').length;
     animateNumber('statTotal',t);
     const sd = document.getElementById('statDone'); if(sd) animateNumberEl(sd,done);
-    const sds = document.getElementById('statDoneSub'); if(sds) sds.textContent = `${t?Math.round(done/t*100):0}% sudah diperbaiki`;
+    const sds = document.getElementById('statDoneSub'); if(sds) sds.textContent = `${formatShare(done,t)} sudah diperbaiki`;
     const su = document.getElementById('statUnits'); if(su) animateNumberEl(su,loc);
     const sp = document.getElementById('statBerat'); if(sp) animateNumberEl(sp,berat);
     const spe = document.getElementById('statPending'); if(spe) animateNumberEl(spe,pending);
     // Subtitles
-    const pctP = t?Math.round(pending/t*100):0;
-    const pctBr = pending?Math.round(berat/pending*100):0;
     const ts = document.getElementById('statTotalSub'); if(ts) ts.textContent = state.selectedDate?fmtDateShort(state.selectedDate):`${rawData.length} total di dataset`;
     const us = document.getElementById('statUnitsSub'); if(us) us.textContent = `${loc} area berbeda`;
-    const prs = document.getElementById('statBeratSub'); if(prs) prs.textContent = `${pctBr}% dari yang belum ditangani`;
-    const pes = document.getElementById('statPendingSub'); if(pes) pes.textContent = `${pctP}% dari total`;
+    const prs = document.getElementById('statBeratSub'); if(prs) prs.textContent = pending ? `${formatShare(berat,pending)} dari yang belum ditangani` : 'Tidak ada laporan terbuka';
+    const pes = document.getElementById('statPendingSub'); if(pes) pes.textContent = `${formatShare(pending,t)} dari total`;
 }
 function animateNumber(id,tgt){const el=document.getElementById(id);if(!el)return;animateNumberEl(el,tgt);}
 function animateNumberEl(el,tgt) {
@@ -1711,17 +1727,7 @@ function renderCharts() {
             });
         }
         const ins = document.getElementById('statusInsight');
-        if(ins){
-            const tot=sg['Belum Ditangani']+sg['Selesai'];
-            const pct=tot?Math.round(sg['Belum Ditangani']/tot*100):0;
-            const pctDone=tot?Math.round(sg['Selesai']/tot*100):0;
-            ins.innerHTML = (pct>50
-                ? `<span class="text-red-600 font-semibold"><i class="fas fa-triangle-exclamation mr-1"></i>${pct}% belum ditangani</span>`
-                : pct>0
-                ? `<span class="text-amber-600 font-semibold"><i class="fas fa-circle-info mr-1"></i>${pct}% belum ditangani</span>`
-                : `<span class="text-emerald-600 font-semibold"><i class="fas fa-circle-check mr-1"></i>Semua sudah ditangani</span>`)
-                + ` <span class="text-slate-400">·</span> <span class="text-emerald-600 font-semibold">${pctDone}% selesai</span>`;
-        }
+        if(ins) ins.innerHTML = statusInsightHtml(sg['Belum Ditangani'], sg['Selesai']);
     }
 
     // ==== DIVISI DONUT (overview) ====
@@ -1759,7 +1765,7 @@ function renderCharts() {
                 options:mkOpts(true,{
                     indexAxis:'y',
                     onClick:(e,els)=>{ if(!els.length) return; const pic=rows[els[0].index].pic; focusPic(pic); },
-                    plugins:{legend:{display:false},tooltip:{backgroundColor:'#0f172a',padding:10,cornerRadius:8,titleFont:{size:11,weight:'600'},bodyFont:{size:11},footerFont:{size:10,weight:'400'},callbacks:{footer:(items)=>{ const r=rows[items[0].dataIndex]; return `Total belum selesai: ${r.open} · Selesai: ${r.done} (${r.pctDone}%)`+(r.oldestDays!=null?` · Terlama ${r.oldestDays} hari`:''); }}}},
+                    plugins:{legend:{display:false},tooltip:{backgroundColor:'#0f172a',padding:10,cornerRadius:8,titleFont:{size:11,weight:'600'},bodyFont:{size:11},footerFont:{size:10,weight:'400'},callbacks:{footer:(items)=>{ const r=rows[items[0].dataIndex]; return `Total belum selesai: ${r.open} · Selesai: ${r.done} (${r.pctDone})`+(r.oldestDays!=null?` · Terlama ${r.oldestDays} hari`:''); }}}},
                     scales:{
                         x:{stacked:true,grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{size:10},precision:0},border:{display:false},beginAtZero:true,grace:'12%'},
                         y:{stacked:true,grid:{display:false},ticks:{color:TICK_COLOR,font:{size:11,weight:'600'}},border:{display:false}}
@@ -2003,7 +2009,7 @@ function picStats(){
         const t=d.__t!==undefined?d.__t:new Date(d.timestamp).getTime();
         if(r.oldest==null||t<r.oldest) r.oldest=t;
     });
-    return Object.values(m).map(r=>({...r, pctDone: r.total?Math.round(r.done/r.total*100):0, oldestDays: r.oldest!=null?Math.max(0,Math.floor((now-r.oldest)/86400000)):null}))
+    return Object.values(m).map(r=>({...r, pctDone: formatShare(r.done,r.total), oldestDays: r.oldest!=null?Math.max(0,Math.floor((now-r.oldest)/86400000)):null}))
         .sort((a,b)=>b.open-a.open||b.pending-a.pending||a.pic.localeCompare(b.pic));
 }
 function focusPic(pic){
@@ -2090,10 +2096,10 @@ function renderOverview(){
         const latest = filteredData[0];
         const cards = [];
         if(topLoc && topLoc[1]>0){
-            cards.push({color:'red',icon:'fa-fire',title:`Hotspot utama`,text:`<b>${topLoc[0]}</b> dengan ${topLoc[1]} laporan (${total?Math.round(topLoc[1]/total*100):0}% dari total)`});
+            cards.push({color:'red',icon:'fa-fire',title:`Hotspot utama`,text:`<b>${topLoc[0]}</b> dengan ${topLoc[1]} laporan (${formatShare(topLoc[1],total)} dari total)`});
         }
-        cards.push({color:'slate',icon:'fa-hourglass-half',title:'Belum ditangani',text:`<b>${pending}</b> laporan (${total?Math.round(pending/total*100):0}%) — ${withPr} di antaranya sudah punya nomor PR`});
-        cards.push({color:'emerald',icon:'fa-circle-check',title:'Selesai ditangani',text:`<b>${done}</b> laporan sudah diperbaiki (${total?Math.round(done/total*100):0}%)`});
+        cards.push({color:'slate',icon:'fa-hourglass-half',title:'Belum ditangani',text:`<b>${pending}</b> laporan (${formatShare(pending,total)}) — ${withPr} di antaranya sudah punya nomor PR`});
+        cards.push({color:'emerald',icon:'fa-circle-check',title:'Selesai ditangani',text:`<b>${done}</b> laporan sudah diperbaiki (${formatShare(done,total)})`});
         cards.push({color:'indigo',icon:'fa-box-open',title:'Variasi sparepart',text:`<b>${spCount.size}</b> jenis sparepart berbeda dibutuhkan dalam periode ini`});
         cards.push({color:'blue',icon:'fa-location-dot',title:'Cakupan area',text:`${locCount} lokasi/unit berbeda mengalami kerusakan`});
         qi.innerHTML = cards.map(c=>`
@@ -2162,7 +2168,7 @@ function renderDamageTab(){
         const color = CC[idx%CC.length];
         const sevColor = pending/items.length > 0.6 ? 'text-red-600 bg-red-50' : pending/items.length > 0.3 ? 'text-amber-600 bg-amber-50' : 'text-emerald-600 bg-emerald-50';
         const sevLabel = pending/items.length > 0.6 ? 'Prioritas Tinggi' : pending/items.length > 0.3 ? 'Perlu Perhatian' : 'Terkendali';
-        const pctPending = Math.round(pending/items.length*100);
+        const pctPending = pending/items.length*100;
         return `<div class="card p-4 card-hover cursor-pointer" onclick="if(!event.target.closest('details,button,a')) openDamageDetail('${escapeHtml(name).replace(/'/g,"\\'")}')" title="Klik untuk detail lengkap ${escapeHtml(name)}">
             <div class="flex items-start justify-between gap-2 mb-3">
                 <div class="flex items-center gap-2 min-w-0">
@@ -2181,7 +2187,7 @@ function renderDamageTab(){
             <div class="mb-3">
                 <div class="flex justify-between text-[10px] text-slate-500 mb-1 font-semibold">
                     <span><i class="fas fa-hourglass-half mr-1"></i>${pending} belum · ${done} selesai</span>
-                    <span>${pctPending}% tertunda</span>
+                    <span>${formatShare(pending,items.length)} tertunda</span>
                 </div>
                 <div class="pbar"><span style="width:${pctPending}%;background:${pctPending>60?'#ef4444':pctPending>30?'#f59e0b':'#10b981'}"></span></div>
             </div>
@@ -2240,7 +2246,7 @@ function renderDivisiTab(){
         const pending = items.filter(d=>d.status==='Belum Ditangani').length;
         const done = total - pending;
         const locCount = new Set(items.map(d=>d.lokasi).filter(v=>v&&v!=='-')).size;
-        const pctP = total?Math.round(pending/total*100):0;
+        const pctDone = total ? done/total*100 : 0;
         const active = items.length>0 || !state.divisi.length || state.divisi.includes(dv);
         return `<div class="card overflow-hidden card-hover cursor-pointer" onclick="openDivisiDetail('${escapeHtml(dv).replace(/'/g,"\\'")}')" title="Klik untuk detail lengkap divisi ${escapeHtml(dv)}">
             <div class="div-card ${DIV_CLASS[dv]||'pg2'} p-4 text-white">
@@ -2263,9 +2269,9 @@ function renderDivisiTab(){
                 </div>
                 <div class="mb-1 flex justify-between text-[10px] font-semibold">
                     <span class="text-slate-500">Progress penanganan</span>
-                    <span style="color:${DIV_COLORS[dv]||'#0ea5e9'}">${100-pctP}%</span>
+                    <span style="color:${DIV_COLORS[dv]||'#0ea5e9'}">${formatShare(done,total)}</span>
                 </div>
-                <div class="pbar"><span style="width:${100-pctP}%;background:${DIV_COLORS[dv]||'#0ea5e9'}"></span></div>
+                <div class="pbar"><span style="width:${pctDone}%;background:${DIV_COLORS[dv]||'#0ea5e9'}"></span></div>
                 <button type="button" onclick="event.stopPropagation(); openDivisiDetail('${escapeHtml(dv).replace(/'/g,"\\'")}')" class="w-full mt-3 text-[11px] font-semibold text-white px-3 py-1.5 rounded-lg hover:opacity-90 transition" style="background:${DIV_COLORS[dv]||'#0ea5e9'}"><i class="fas fa-magnifying-glass-chart mr-1"></i>Detail lengkap ${escapeHtml(dv)}</button>
             </div>
         </div>`;
@@ -2310,16 +2316,15 @@ function renderDivisiTab(){
                     <h5 class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2"><i class="fas fa-fire text-red-500 mr-1"></i>Hotspot Lokasi</h5>
                     <div class="space-y-1.5">
                         ${topLoc.length?topLoc.map(([l,c],i)=>{
-                            const pct=Math.round(c/total*100);
                             const rankBg=i===0?'bg-red-500':i<3?'bg-amber-500':'bg-slate-400';
                             return `<div class="top-item p-0 hover:bg-transparent">
                                 <div class="w-5 h-5 rounded flex items-center justify-center text-[9px] font-bold text-white ${rankBg}">${i+1}</div>
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between mb-0.5">
                                         <span class="text-xs font-semibold text-slate-700 truncate">${escapeHtml(l)}</span>
-                                        <span class="text-xs font-bold text-slate-900 ml-1">${c} <span class="text-slate-400 font-normal">(${pct}%)</span></span>
+                                        <span class="text-xs font-bold text-slate-900 ml-1">${c} <span class="text-slate-400 font-normal">(${formatShare(c,total)})</span></span>
                                     </div>
-                                    <div class="pbar" style="height:5px"><span style="width:${pct}%;background:${rankBg}"></span></div>
+                                    <div class="pbar" style="height:5px"><span style="width:${c/total*100}%;background:${rankBg}"></span></div>
                                 </div>
                             </div>`;
                         }).join(''):'<div class="text-[11px] text-slate-400 italic">—</div>'}
@@ -2330,12 +2335,11 @@ function renderDivisiTab(){
                     <h5 class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2"><i class="fas fa-triangle-exclamation text-purple-500 mr-1"></i>Kerusakan Dominan</h5>
                     <div class="space-y-1.5">
                         ${topDmg.length?topDmg.map(([k,c],i)=>{
-                            const pct=Math.round(c/total*100);
                             return `<div class="flex items-center gap-2 text-xs">
                                 <span class="sev-dot" style="background:${CC[i%CC.length]}"></span>
                                 <span class="flex-1 text-slate-700 truncate">${escapeHtml(k)}</span>
                                 <span class="text-slate-500">${c}</span>
-                                <span class="text-slate-400 text-[10px] w-8 text-right">${pct}%</span>
+                                <span class="text-slate-400 text-[10px] text-right">${formatShare(c,total)}</span>
                             </div>`;
                         }).join(''):'<div class="text-[11px] text-slate-400 italic">—</div>'}
                     </div>
@@ -2434,7 +2438,7 @@ function openGroupDetail(cfg){
     const box=document.getElementById('dmgDetailBody'); const ttl=document.getElementById('dmgDetailTitle'); if(!box||!ttl) return;
     openDamageDetail._name=name; openGroupDetail._cfg=cfg;
     const n=items.length, pending=items.filter(d=>d.status!=='Selesai').length, done=n-pending;
-    const pct=n?Math.round(pending/n*100):0;
+    const pct=n?pending/n*100:0;
     const cnt=(f,fn)=>{ const m={}; items.forEach(d=>{ const k=fn?fn(d):d[f]; if(k&&k!=='-') m[k]=(m[k]||0)+1; }); return Object.entries(m).sort((a,b)=>b[1]-a[1]); };
     const byDiv=cnt('divisi'), byTk=cnt(null,d=>effectiveTingkat(d)), byPic=cnt(null,d=>picOf(d)), byLok=cnt('lokasi'), byDmg=cnt(null,_dmgName);
     const byEng=cnt(null,d=>d.engineType&&d.engineType!=='-'&&d.engineCode&&d.engineCode!=='-'?`${d.engineType} ${d.engineCode}`:null);
@@ -2466,7 +2470,7 @@ function openGroupDetail(cfg){
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
         <div class="rounded-lg bg-slate-50 p-2.5"><div class="text-[9px] font-bold text-slate-400 uppercase">Total</div><div class="text-xl font-bold text-slate-800">${n}</div></div>
-        <div class="rounded-lg p-2.5 ${pct>60?'bg-red-50':pct>30?'bg-amber-50':'bg-emerald-50'}"><div class="text-[9px] font-bold text-slate-400 uppercase">Belum ditangani</div><div class="text-xl font-bold ${pct>60?'text-red-700':pct>30?'text-amber-700':'text-emerald-700'}">${pending} <span class="text-xs font-semibold">(${pct}%)</span></div><div class="text-[10px] text-slate-500">${withPr} sudah ada nomor PR</div></div>
+        <div class="rounded-lg p-2.5 ${pct>60?'bg-red-50':pct>30?'bg-amber-50':'bg-emerald-50'}"><div class="text-[9px] font-bold text-slate-400 uppercase">Belum ditangani</div><div class="text-xl font-bold ${pct>60?'text-red-700':pct>30?'text-amber-700':'text-emerald-700'}">${pending} <span class="text-xs font-semibold">(${formatShare(pending,n)})</span></div><div class="text-[10px] text-slate-500">${withPr} sudah ada nomor PR</div></div>
         <div class="rounded-lg bg-emerald-50 p-2.5"><div class="text-[9px] font-bold text-slate-400 uppercase">Selesai</div><div class="text-xl font-bold text-emerald-700">${done}</div></div>
         <div class="rounded-lg bg-slate-50 p-2.5"><div class="text-[9px] font-bold text-slate-400 uppercase">Lokasi terdampak</div><div class="text-xl font-bold text-slate-800">${byLok.length}</div><div class="text-[10px] text-slate-500">${recur.length} lokasi berulang (≥2×)</div></div>
       </div>
@@ -2669,7 +2673,7 @@ function openTypeDetail(kind, type){
             + ` di <b>${byLok.length} lokasi</b>`
             + (byDiv.length?` (${byDiv.map(([k,v])=>`${escapeHtml(k)} ${v}`).join(', ')})`:'')
             + `. `
-            + (topDmg?`Kerusakan paling sering: <b>${escapeHtml(topDmg[0])}</b> (${topDmg[1]}×${total>1?`, ${Math.round(topDmg[1]/total*100)}%`:''})`:'')
+            + (topDmg?`Kerusakan paling sering: <b>${escapeHtml(topDmg[0])}</b> (${topDmg[1]}×${total>1?`, ${formatShare(topDmg[1],total)}`:''})`:'')
             + (topLok?`; lokasi paling sering: <b>${escapeHtml(topLok[0])}</b> (${topLok[1]}×)`:'') + `. `
             + `<b>${pending}</b> laporan belum ditangani, <b>${total-pending}</b> sudah selesai diperbaiki`
             + (bySp.length?`. Sparepart yang paling dibutuhkan: <b>${escapeHtml(bySp[0][0])}</b>`:'') + `.`
@@ -2717,7 +2721,7 @@ function openTypeDetail(kind, type){
     };
     const clickHint = `<span class="text-[10px] font-normal text-slate-400 ml-1">· klik untuk detail</span>`;
     const tkCls = {Berat:'bg-red-500',Sedang:'bg-amber-400',Ringan:'bg-emerald-500'};
-    const tkHtml = byTk.length ? byTk.map(([k,v])=>`<button type="button" onclick="openTypeSubDetail('${K}','${T}','tingkat','${q(k)}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-0.5 hover:bg-slate-100 text-left"><span class="w-16 font-medium text-slate-700">${escapeHtml(k)}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${tkCls[k]||'bg-slate-400'}" style="width:${Math.round(v/total*100)}%"></div></div><span class="w-16 text-right font-bold text-slate-700">${v} <span class="font-normal text-slate-400">(${Math.round(v/total*100)}%)</span></span></button>`).join('') : '<div class="text-xs text-slate-400 italic">—</div>';
+    const tkHtml = byTk.length ? byTk.map(([k,v])=>`<button type="button" onclick="openTypeSubDetail('${K}','${T}','tingkat','${q(k)}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-0.5 hover:bg-slate-100 text-left"><span class="w-16 font-medium text-slate-700">${escapeHtml(k)}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${tkCls[k]||'bg-slate-400'}" style="width:${Math.round(v/total*100)}%"></div></div><span class="w-16 text-right font-bold text-slate-700">${v} <span class="font-normal text-slate-400">(${formatShare(v,total)})</span></span></button>`).join('') : '<div class="text-xs text-slate-400 italic">—</div>';
     const picHtml = byPic.length ? byPic.map(([k,v])=>`<button type="button" onclick="openTypeSubDetail('${K}','${T}','pic','${q(k)}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-0.5 hover:bg-slate-100 text-left"><span class="w-24 truncate font-medium text-slate-700">${escapeHtml(k)}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-violet-500" style="width:${Math.round(v/total*100)}%"></div></div><span class="w-8 text-right font-bold text-slate-700">${v}</span></button>`).join('') : '<div class="text-xs text-slate-400 italic">—</div>';
     const monHtml = mons.length ? `<div class="flex items-end gap-1.5 h-20">${mons.map(k=>`<div class="flex-1 flex flex-col items-center justify-end gap-1 h-full"><span class="text-[10px] font-bold text-slate-700">${byMon[k]}</span><div class="w-full rounded-t-md" style="height:${Math.max(6,byMon[k]/monMax*100)}%;background:${color}"></div><span class="text-[9px] text-slate-500 whitespace-nowrap">${fmtMon(k)}</span></div>`).join('')}</div>` : '<div class="text-xs text-slate-400 italic">—</div>';
     const oldestHtml = oldest.length ? oldest.map(x=>{ const age=Math.max(0,Math.floor((now-new Date(x.timestamp))/86400000)); const ri=rawIndexOf(x); return `<div class="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-red-100 last:border-0"><div class="min-w-0"><span class="font-semibold text-slate-800">${escapeHtml(x.lokasi)}</span> <span class="text-slate-400">· ${x[cf]&&x[cf]!=='-'?escapeHtml(type+' '+x[cf]):''}</span> <span class="text-slate-600">· ${escapeHtml(x.damageType||'-')}</span>${x.prNumber?` <span class="text-[10px] text-sky-700">PR ${escapeHtml(x.prNumber)}</span>`:''}</div><div class="flex items-center gap-1.5 flex-shrink-0"><span class="font-bold ${age>30?'text-red-700':age>14?'text-amber-700':'text-slate-700'}">${age} hari</span>${getWriteUrl()&&ri>=0?`<button type="button" onclick="closeModal('typeDetailModal');openEditModalRaw(${ri})" class="act-btn edit" title="Edit"><i class="fas fa-pen"></i></button>`:''}</div></div>`; }).join('') : '<div class="text-xs text-emerald-700"><i class="fas fa-circle-check mr-1"></i>Semua laporan sudah ditangani</div>';
@@ -2743,7 +2747,7 @@ function openTypeDetail(kind, type){
             <div class="bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm text-slate-700 leading-relaxed"><i class="fas fa-circle-info mr-1" style="color:${color}"></i>${summary}</div>
             ${total?`
             <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-                <div class="rounded-xl border border-slate-100 bg-white p-3"><div class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Tingkat penyelesaian</div><div class="stat-number text-xl text-emerald-600">${Math.round((total-pending)/total*100)}%</div><div class="text-[10px] text-slate-500">${total-pending} dari ${total} selesai</div></div>
+                <div class="rounded-xl border border-slate-100 bg-white p-3"><div class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Tingkat penyelesaian</div><div class="stat-number text-xl text-emerald-600">${formatShare(total-pending,total)}</div><div class="text-[10px] text-slate-500">${total-pending} dari ${total} selesai</div></div>
                 <div class="rounded-xl border border-slate-100 bg-white p-3"><div class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Rata-rata usia tertunda</div><div class="stat-number text-xl ${avgAge>30?'text-red-600':avgAge>14?'text-amber-600':'text-slate-800'}">${avgAge} <span class="text-xs font-semibold">hari</span></div><div class="text-[10px] text-slate-500">${pending} laporan · ${withPr} sudah ada PR</div></div>
                 <div class="rounded-xl border border-slate-100 bg-white p-3"><div class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">30 hari terakhir</div><div class="stat-number text-xl text-slate-800">${last30}</div><div class="text-[10px] text-slate-500">vs ${prev30} sebelumnya ${trendTxt}</div></div>
                 <div class="rounded-xl border border-slate-100 bg-white p-3"><div class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Unit paling bermasalah</div>${worstUnit?`<button type="button" onclick="closeModal('typeDetailModal');openUnitDetail('${K}','${T}','${q(worstUnit[0])}')" class="stat-number text-xl text-left hover:underline" style="color:${color}">${escapeHtml(type)} ${escapeHtml(worstUnit[0])}</button><div class="text-[10px] text-slate-500">${worstUnit[1].t} laporan · ${worstUnit[1].p} belum selesai</div>`:'<div class="text-sm text-slate-400 italic">—</div>'}</div>
@@ -2756,7 +2760,7 @@ function openTypeDetail(kind, type){
                 <div class="card p-4"><h4 class="text-xs font-bold text-slate-800 mb-3"><i class="fas fa-gauge-high text-slate-500 mr-1"></i>Tingkat kerusakan</h4>${tkHtml}</div>
                 <div class="card p-4"><h4 class="text-xs font-bold text-slate-800 mb-3"><i class="fas fa-user-gear text-violet-500 mr-1"></i>PIC penanganan</h4>${picHtml}</div>
                 <div class="card p-4"><h4 class="text-xs font-bold text-slate-800 mb-3"><i class="fas fa-chart-column mr-1" style="color:${color}"></i>Tren per bulan</h4>${monHtml}</div>
-                <div class="card p-4"><h4 class="text-xs font-bold text-slate-800 mb-3"><i class="fas fa-sitemap text-slate-500 mr-1"></i>Per divisi</h4>${byDiv.map(([k,v])=>`<button type="button" onclick="openTypeSubDetail('${K}','${T}','divisi','${q(k)}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-0.5 hover:bg-slate-100 text-left"><span class="w-16 font-medium text-slate-700">${escapeHtml(k)}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full" style="width:${Math.round(v/total*100)}%;background:${DIV_COLORS[k]||'#64748b'}"></div></div><span class="w-16 text-right font-bold text-slate-700">${v} <span class="font-normal text-slate-400">(${Math.round(v/total*100)}%)</span></span></button>`).join('')}</div>
+                <div class="card p-4"><h4 class="text-xs font-bold text-slate-800 mb-3"><i class="fas fa-sitemap text-slate-500 mr-1"></i>Per divisi</h4>${byDiv.map(([k,v])=>`<button type="button" onclick="openTypeSubDetail('${K}','${T}','divisi','${q(k)}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-0.5 hover:bg-slate-100 text-left"><span class="w-16 font-medium text-slate-700">${escapeHtml(k)}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full" style="width:${Math.round(v/total*100)}%;background:${DIV_COLORS[k]||'#64748b'}"></div></div><span class="w-16 text-right font-bold text-slate-700">${v} <span class="font-normal text-slate-400">(${formatShare(v,total)})</span></span></button>`).join('')}</div>
             </div>
             <div class="rounded-xl border border-red-100 bg-red-50/60 p-4">
                 <h4 class="text-xs font-bold text-red-800 mb-1"><i class="fas fa-hourglass-half mr-1"></i>Belum ditangani paling lama</h4>
@@ -2797,12 +2801,12 @@ function renderSumurTab(){
     const recur=byLok.filter(([,c])=>c>=2).length;
     const last30=items.filter(d=>now-new Date(d.timestamp)<=30*86400000).length;
     const prev30=items.filter(d=>{const a=now-new Date(d.timestamp); return a>30*86400000&&a<=60*86400000;}).length;
-    const note=document.getElementById('sumurNote'); if(note) note.innerHTML=`<i class="fas fa-circle-info mr-1 text-cyan-600"></i>${total} laporan sumur dari ${filteredData.length} (${filteredData.length?Math.round(total/filteredData.length*100):0}%) · 30 hari terakhir <b>${last30}</b> vs ${prev30} sebelumnya`;
+    const note=document.getElementById('sumurNote'); if(note) note.innerHTML=`<i class="fas fa-circle-info mr-1 text-cyan-600"></i>${total} laporan sumur dari ${filteredData.length} (${formatShare(total,filteredData.length)}) · 30 hari terakhir <b>${last30}</b> vs ${prev30} sebelumnya`;
     const kp=document.getElementById('sumurKpis');
     if(kp) kp.innerHTML=[
         ['Total laporan sumur',total,'fa-water','text-cyan-600','bg-cyan-50',`${byLok.length} lokasi`,'all',''],
-        ['Belum ditangani',pend.length,'fa-hourglass-half','text-red-600','bg-red-50',`${total?Math.round(pend.length/total*100):0}% dari total · ${pend.filter(d=>d.prNumber).length} ada PR`,'open',''],
-        ['Selesai diperbaiki',done,'fa-circle-check','text-emerald-600','bg-emerald-50',`${total?Math.round(done/total*100):0}% tingkat penyelesaian`,'',''],
+        ['Belum ditangani',pend.length,'fa-hourglass-half','text-red-600','bg-red-50',`${formatShare(pend.length,total)} dari total · ${pend.filter(d=>d.prNumber).length} ada PR`,'open',''],
+        ['Selesai diperbaiki',done,'fa-circle-check','text-emerald-600','bg-emerald-50',`${formatShare(done,total)} tingkat penyelesaian`,'',''],
         ['Berat',berat,'fa-triangle-exclamation','text-amber-600','bg-amber-50',`${recur} lokasi rusak berulang`,'tingkat','Berat'],
         ['Rata-rata usia tertunda',avgAge,'fa-clock','text-slate-700','bg-slate-100',ages.length?`hari · terlama ${Math.max(...ages)} hari`:'tidak ada yang tertunda','open',''],
     ].map(([t,v,ic,tc,bg,sub,f,val])=>`<div class="card card-hover p-4 ${f?'cursor-pointer':''}" ${f?`onclick="openSumurDetail('${f}','${val}')"`:''}>
@@ -2813,7 +2817,7 @@ function renderSumurTab(){
     set('sumurSp', bar(bySp,'sparepart','#f59e0b'));
     set('sumurPic', `<div class="text-[9px] font-bold text-slate-400 uppercase mb-1">PIC</div>${bar(byPic,'pic','#8b5cf6',5)}<div class="text-[9px] font-bold text-slate-400 uppercase mt-3 mb-1">Divisi</div>${bar(byDiv,'divisi','#0ea5e9',5)}`);
     const tkC={Berat:'#ef4444',Sedang:'#f59e0b',Ringan:'#10b981'};
-    set('sumurTk', `${byTk.length?byTk.map(([k,v])=>`<button type="button" onclick="openSumurDetail('tingkat','${k}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-1 hover:bg-slate-100 text-left"><span class="w-16 font-medium text-slate-700">${k}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full" style="width:${Math.round(v/total*100)}%;background:${tkC[k]||'#94a3b8'}"></div></div><span class="w-16 text-right font-bold text-slate-700">${v} <span class="font-normal text-slate-400">(${Math.round(v/total*100)}%)</span></span></button>`).join(''):'<div class="text-xs text-slate-400 italic">Tidak ada data</div>'}
+    set('sumurTk', `${byTk.length?byTk.map(([k,v])=>`<button type="button" onclick="openSumurDetail('tingkat','${k}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-1 hover:bg-slate-100 text-left"><span class="w-16 font-medium text-slate-700">${k}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full" style="width:${Math.round(v/total*100)}%;background:${tkC[k]||'#94a3b8'}"></div></div><span class="w-16 text-right font-bold text-slate-700">${v} <span class="font-normal text-slate-400">(${formatShare(v,total)})</span></span></button>`).join(''):'<div class="text-xs text-slate-400 italic">Tidak ada data</div>'}
         <div class="mt-3 grid grid-cols-3 gap-1.5 text-center">
             <div class="rounded-md bg-slate-50 py-1.5"><div class="text-sm font-bold text-slate-800">${ages.filter(a=>a<=14).length}</div><div class="text-[9px] text-slate-500">≤14 hari</div></div>
             <div class="rounded-md bg-amber-50 py-1.5"><div class="text-sm font-bold text-amber-700">${ages.filter(a=>a>14&&a<=30).length}</div><div class="text-[9px] text-slate-500">15–30 hari</div></div>
@@ -2872,7 +2876,7 @@ function renderUnitDetailGrid(gridId, byUnit, colorMap, defaultColor, codeLabel)
     const maxV = units[0].total;
     g.innerHTML = show.map((u,idx)=>{
         const color = typeColor(colorMap, u.type, defaultColor);
-        const pctP = Math.round(u.pending/u.total*100);
+        const pctP = u.pending/u.total*100;
         const sev = severityBadge(pctP);
         const topLoc = Object.entries(u.locMap).sort((a,b)=>b[1]-a[1]).slice(0,3);
         const topDmg = Object.entries(u.dmgMap).sort((a,b)=>b[1]-a[1]).slice(0,3);
@@ -2902,7 +2906,7 @@ function renderUnitDetailGrid(gridId, byUnit, colorMap, defaultColor, codeLabel)
             <div class="mb-3">
                 <div class="flex justify-between text-[10px] font-semibold text-slate-500 mb-1">
                     <span>${u.pending} belum · ${u.done} selesai</span>
-                    <span>${pctP}% tertunda</span>
+                    <span>${formatShare(u.pending,u.total)} tertunda</span>
                 </div>
                 <div class="pbar"><span style="width:${pctP}%;background:${pctP>60?'#ef4444':pctP>30?'#f59e0b':'#10b981'}"></span></div>
                 <div class="text-[10px] text-slate-400 mt-1"><i class="far fa-calendar mr-0.5"></i>${firstDt === lastDt ? lastDt : firstDt+' → '+lastDt}</div>
@@ -3051,10 +3055,10 @@ function renderCalMonthSummary(byDate){
     const avg = elapsed ? (items.length/elapsed) : 0;
     const open=items.filter(d=>d.status!=='Selesai').length;
     const berat=items.filter(d=>d.status!=='Selesai' && effectiveTingkat(d)==='Berat').length;
-    const diff=items.length-prevItems.length; const pct=prevItems.length?Math.round(diff/prevItems.length*100):null;
+    const diff=items.length-prevItems.length; const pct=prevItems.length?percentFormat.format(diff/prevItems.length):null;
     const trend = !prevItems.length ? '<span class="text-slate-400">tidak ada data bulan lalu</span>'
-        : diff>0 ? `<span class="text-red-600 font-semibold"><i class="fas fa-arrow-trend-up mr-0.5"></i>+${diff} (${pct}%) vs bulan lalu</span>`
-        : diff<0 ? `<span class="text-emerald-600 font-semibold"><i class="fas fa-arrow-trend-down mr-0.5"></i>${diff} (${pct}%) vs bulan lalu</span>`
+        : diff>0 ? `<span class="text-red-600 font-semibold"><i class="fas fa-arrow-trend-up mr-0.5"></i>+${diff} (${pct}) vs bulan lalu</span>`
+        : diff<0 ? `<span class="text-emerald-600 font-semibold"><i class="fas fa-arrow-trend-down mr-0.5"></i>${diff} (${pct}) vs bulan lalu</span>`
         : '<span class="text-slate-500">sama dengan bulan lalu</span>';
     const dmg={}; items.forEach(d=>{ if(d.damageType&&d.damageType!=='-') dmg[d.damageType]=(dmg[d.damageType]||0)+1; });
     const topDmg=Object.entries(dmg).sort((a,b)=>b[1]-a[1]).slice(0,3);
@@ -3383,8 +3387,8 @@ function renderSeverityTab(){
     kp.innerHTML = [
         {l:'Indeks Keparahan', v:Math.round(idx)+'%', s:'rata-rata bobot (0–100%)', c:idx>=66?'text-red-600':idx>=45?'text-amber-600':'text-emerald-600', i:'fa-gauge'},
         {l:'Berat', v:byLv.Berat, s:`${beratPending} belum ditangani`, c:'text-red-600', i:'fa-triangle-exclamation'},
-        {l:'Sedang', v:byLv.Sedang, s:total?Math.round(byLv.Sedang/total*100)+'% dari total':'-', c:'text-amber-600', i:'fa-circle-exclamation'},
-        {l:'Ringan', v:byLv.Ringan, s:total?Math.round(byLv.Ringan/total*100)+'% dari total':'-', c:'text-emerald-600', i:'fa-circle-check'},
+        {l:'Sedang', v:byLv.Sedang, s:total?formatShare(byLv.Sedang,total)+' dari total':'-', c:'text-amber-600', i:'fa-circle-exclamation'},
+        {l:'Ringan', v:byLv.Ringan, s:total?formatShare(byLv.Ringan,total)+' dari total':'-', c:'text-emerald-600', i:'fa-circle-check'},
         {l:'Umur Rata-rata', v:avgAge+' hari', s:`${pendingRows.length} laporan belum ditangani`, c:avgAge>7?'text-red-600':'text-slate-800', i:'fa-hourglass-half'}
     ].map(k=>`<div class="card p-4"><div class="flex items-center justify-between mb-1"><span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${k.l}</span><i class="fas ${k.i} ${k.c} text-sm"></i></div><div class="stat-number text-2xl ${k.c}">${k.v}</div><div class="text-[11px] text-slate-500">${k.s}</div></div>`).join('');
 
