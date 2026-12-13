@@ -28,12 +28,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Fetch latest data from Google Sheets
         env:
@@ -47,6 +47,9 @@ jobs:
           echo "=== data.meta.json ==="
           cat data.meta.json || true
 
+      - name: Test dashboard calculations
+        run: npm test
+
       - name: Commit & push updated data.json
         # Gagal push data (mis. gangguan sisi GitHub) TIDAK boleh membatalkan deploy Pages:
         # artefak tetap memakai data.json terbaru yang baru diambil di langkah sebelumnya.
@@ -54,7 +57,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add data.json data.meta.json data.quality.json form-options.json
           if git diff --cached --quiet; then
             echo "Tidak ada perubahan data, skip commit."
           else
@@ -68,12 +71,17 @@ jobs:
           fi
 
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
+
+      - name: Stage public dashboard files only
+        run: |
+          mkdir _site
+          cp -r assets index.html app.js operations.js operations.css ops-metrics.js config.js sw.js manifest.webmanifest data*.json form-options.json .nojekyll _site/
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
-          path: '.'
+          path: '_site'
 
   deploy:
     needs: build
@@ -84,4 +92,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

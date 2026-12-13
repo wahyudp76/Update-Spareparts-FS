@@ -300,25 +300,15 @@ let spOpenOnly = false, spSearch = '', spSort = 'total';
 let __spChartData = null;
 
 // Pecah & normalkan daftar sparepart satu laporan → [{key, name}]
-function splitSpareparts(str){
-    if(!str || str==='-') return [];
-    const out=[]; const seen=new Set();
-    String(str).split(/[;\n]+/).forEach(raw=>{
-        let name = raw.replace(/\s+/g,' ').trim().replace(/^[-•*]\s*/,'').replace(/[.,;]+$/,'');
-        if(!name || name==='-') return;
-        const key = name.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-        if(!key || seen.has(key)) return; // item ganda dalam satu laporan dihitung sekali
-        seen.add(key); out.push({key, name});
-    });
-    return out;
-}
+const splitSpareparts = Metrics.splitParts;
+function partNames(value){ return splitSpareparts(value).map(({key,name})=>Metrics.names.get(key)||name); }
 const _spDispName = (variants) => { // pilih ejaan terbanyak; seri → yang berawalan huruf kapital
     let best=null, bn=-1; for(const [n,c] of Object.entries(variants)){ if(c>bn || (c===bn && /^[A-Z]/.test(n) && !/^[A-Z]/.test(best))){ best=n; bn=c; } } return best||'';
 };
 
-function buildSparepartStats(){
-    const src = filteredData;
-    const items = {}; // key → agregat
+function buildSparepartStats(openOnly=false){
+    const src = openOnly ? filteredData.filter(isOpen) : filteredData;
+    const items = Object.create(null); // key → agregat
     let reportsWithSp=0, totalMentions=0, reportsNeedNoSp=0;
     src.forEach(d=>{
         const parts = splitSpareparts(d.sparepart);
@@ -330,7 +320,7 @@ function buildSparepartStats(){
         const age = daysSince(d.timestamp);
         parts.forEach(({key,name})=>{
             totalMentions++;
-            const it = items[key] || (items[key]={key, variants:{}, total:0, open:0, done:0, noPr:0, withPr:0, berat:0, sedang:0, ringan:0,
+            const it = items[key] || (items[key]={key, variants:Object.create(null), total:0, open:0, done:0, noPr:0, withPr:0, berat:0, sedang:0, ringan:0,
                 weight:0, oldestOpen:0, lastTs:0, firstTs:Infinity, byDiv:{}, byLok:{}, byDmg:{}, byAsset:{}, lokOpen:{}, records:[]});
             it.variants[name]=(it.variants[name]||0)+1;
             it.total++; it.records.push(d);
@@ -345,7 +335,7 @@ function buildSparepartStats(){
         });
     });
     const list = Object.values(items).map(it=>{
-        it.name = _spDispName(it.variants);
+        it.name = Metrics.names.get(it.key) || _spDispName(it.variants);
         const lokCount = Object.keys(it.lokOpen).length;
         // Skor urgensi: bobot tingkat kebutuhan terbuka + umur (maks +6) + tanpa PR + sebaran lokasi
         it.score = it.open ? Math.round((it.weight + Math.min(6, it.oldestOpen/10) + it.noPr*1.5 + Math.max(0,lokCount-1)*1.0)*10)/10 : 0;
@@ -361,11 +351,11 @@ const _spUrgBadge = u => ({Kritis:'bg-red-100 text-red-700',Tinggi:'bg-orange-10
 const _spTop = (obj,n=3) => Object.entries(obj).sort((a,b)=>b[1]-a[1]).slice(0,n);
 
 function renderSparepartsTab(rebuildCharts=true){
-    const stats = buildSparepartStats();
+    const stats = buildSparepartStats(spOpenOnly);
     let list = stats.list;
-    if(spOpenOnly) list = list.filter(i=>i.open>0);
     const listAll = list;
     if(spSearch) list = list.filter(i=>i.name.toLowerCase().includes(spSearch) || Object.keys(i.variants).some(v=>v.toLowerCase().includes(spSearch)));
+    Operations.partsView(list);
     const cnt = f => listAll.reduce((a,i)=>a+i[f],0);
     const openItems = listAll.filter(i=>i.open>0).length;
     const critical = listAll.filter(i=>i.urgency==='Kritis').length;
@@ -497,7 +487,7 @@ function renderSparepartCharts(){
 }
 
 function openSparepartDetail(key){
-    const it = buildSparepartStats().list.find(i=>i.key===key);
+    const it = buildSparepartStats(spOpenOnly).list.find(i=>i.key===key);
     const modal=document.getElementById('typeDetailModal'); if(!modal || !it) return;
     const recs=[...it.records].sort((a,b)=>(isOpen(b)-isOpen(a))||(b.__t||0)-(a.__t||0));
     modal.querySelector('.modal').innerHTML = `
@@ -533,11 +523,11 @@ function openSparepartDetail(key){
 }
 
 function spExportCsv(){
-    const list=buildSparepartStats().list.sort((a,b)=>b.score-a.score||b.total-a.total);
-    const esc=v=>`"${String(v==null?'':v).replace(/"/g,'""')}"`;
+    const list=buildSparepartStats(spOpenOnly).list.sort((a,b)=>b.score-a.score||b.total-a.total);
+    const esc=Metrics.csvCell;
     const head=['Sparepart','Urgensi','Skor','Total Permintaan','Masih Terbuka','Selesai','Tanpa PR','Berat','Sedang','Ringan','Umur Terbuka Tertua (hari)','Divisi','Lokasi (terbuka)','Jenis Kerusakan','Terakhir Diminta'];
     const rows=list.map(i=>[i.name,i.urgency,i.score,i.total,i.open,i.done,i.noPr,i.berat,i.sedang,i.ringan,i.oldestOpen,
-        Object.entries(i.byDiv).map(([d,c])=>`${d}:${c}`).join(' | '),Object.entries(i.lokOpen).map(([d,c])=>`${d}:${c}`).join(' | '),Object.entries(i.byDmg).map(([d,c])=>`${d}:${c}`).join(' | '),i.lastTs?new Date(i.lastTs).toISOString().slice(0,10):'']);
+        Object.entries(i.byDiv).map(([d,c])=>`${d}:${c}`).join(' | '),Object.entries(i.lokOpen).map(([d,c])=>`${d}:${c}`).join(' | '),Object.entries(i.byDmg).map(([d,c])=>`${d}:${c}`).join(' | '),i.lastTs?localIsoDate(new Date(i.lastTs)):'']);
     const csv='\ufeff'+[head,...rows].map(r=>r.map(esc).join(';')).join('\r\n');
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); a.download=`kebutuhan-spareparts-${new Date().toISOString().slice(0,10)}.csv`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
@@ -1208,7 +1198,9 @@ function attachClearButtons(root){
 function syncClearButtons(){ document.querySelectorAll('input[data-clear]').forEach(i=>i.__clearSync&&i.__clearSync()); }
 document.addEventListener('DOMContentLoaded', ()=>attachClearButtons());
 function switchTab(tab) {
+    if(tab!=='overview' && document.body.classList.contains('op-present')) Operations.present();
     state.tab = tab;
+    document.getElementById('mobileTabs').value=tab;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     try{ const ab=document.querySelector(`.tab-btn[data-tab="${tab}"]`); if(ab && ab.scrollIntoView) ab.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'}); updateTabScrollHint(); }catch(e){}
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-'+tab));
@@ -1284,9 +1276,7 @@ function applyFilters() {
 
     const fromT = from.getTime(), toT = to.getTime();
     const qFlat = q ? q.replace(/[^a-z0-9]/g,'') : '';
-    filteredData = rawData.filter(d => {
-        const t = d.__t !== undefined ? d.__t : new Date(d.timestamp).getTime();
-        if (t < fromT || t > toT) return false;
+    const matchesFilters = d => {
         if (state.divisi.length && !state.divisi.includes(d.divisi)) return false;
         if (state.lokasi.length && !state.lokasi.includes(d.lokasi)) return false;
         if (state.status.length && !state.status.includes(d.status)) return false;
@@ -1299,7 +1289,9 @@ function applyFilters() {
             if (!d.__blob.includes(q) && !(qFlat && d.__flat.includes(qFlat))) return false;
         }
         return true;
-    });
+    };
+    filteredData = rawData.filter(d => d.__t>=fromT && d.__t<=toT && matchesFilters(d));
+    Operations.reset(filteredData,from,to,matchesFilters);
 
     const apt = document.getElementById('activePeriodText'); if(apt) apt.textContent = periodLabel;
     const badge = document.getElementById('selectedDateBadge');
@@ -1315,13 +1307,15 @@ function applyFilters() {
     updateTabBadges();
     // Render malas: hanya tab yang sedang terlihat yang dirender sekarang;
     // tab lain ditandai "kotor" dan dirender saat dibuka (hemat ~70% waktu per filter).
-    __dirtyTabs = new Set(['overview','damage','divisi','engine','irrigator','sumur','severity','spareparts','calendar','data']);
+    __dirtyTabs = new Set(Object.keys(TAB_RENDERERS));
     renderTabContent(state.tab);
 }
 
 let __dirtyTabs = new Set();
 const TAB_RENDERERS = {
-    overview:  () => { renderOverview(); },
+    overview:  () => { Operations.overview(); renderOverview(); },
+    outstanding: () => Operations.outstanding(),
+    performance: () => Operations.performanceView(),
     damage:    () => { renderDamageTab(); },
     divisi:    () => { renderDivisiTab(); },
     engine:    () => { renderEngineTab(); },
@@ -1426,14 +1420,7 @@ function clearSelectedDate() {
 
 // ---------- Stats ----------
 // Format hanya untuk label. Gunakan jumlah asli untuk status dan rasio numerik untuk CSS.
-const percentFormat = new Intl.NumberFormat('id-ID', {style:'percent', maximumFractionDigits:2});
-function formatShare(count, total) {
-    if (!total) return '—';
-    const ratio = count / total;
-    if (count > 0 && ratio < 0.0001) return '<0,01%';
-    if (count < total && ratio > 0.9999) return '>99,99%';
-    return percentFormat.format(ratio);
-}
+const {percentFormat,formatShare}=Metrics;
 function statusInsightHtml(pending, done) {
     const total = pending + done;
     if (!total) return 'Tidak ada laporan pada filter ini';
@@ -1447,7 +1434,7 @@ function updateStats() {
     const t=filteredData.length;
     const loc=new Set(filteredData.map(d=>d.lokasi).filter(v=>v&&v!=='-')).size;
     const pending=filteredData.filter(d=>d.status==='Belum Ditangani').length;
-    const berat=filteredData.filter(d=>d.status==='Belum Ditangani'&&d.tingkat==='Berat').length;
+    const berat=filteredData.filter(d=>d.status==='Belum Ditangani'&&effectiveTingkat(d)==='Berat').length;
     const done=filteredData.filter(d=>d.status==='Selesai').length;
     animateNumber('statTotal',t);
     const sd = document.getElementById('statDone'); if(sd) animateNumberEl(sd,done);
@@ -1843,7 +1830,7 @@ function renderCharts() {
     if(sparepartEl && isElVisible(sparepartEl)){
         const spg={};
         filteredData.forEach(d=>{
-            if(d.sparepart&&d.sparepart!=='-')d.sparepart.split(/;\s*/).forEach(sp=>{sp=sp.trim();if(sp)spg[sp]=(spg[sp]||0)+1;});
+            if(d.sparepart&&d.sparepart!=='-')partNames(d.sparepart).forEach(sp=>{sp=sp.trim();if(sp)spg[sp]=(spg[sp]||0)+1;});
         });
         const sps=Object.entries(spg).sort((a,b)=>b[1]-a[1]).slice(0,8);
         const ctx=sparepartEl.getContext('2d');
@@ -2000,7 +1987,7 @@ function isElVisible(el){
 // ---------- Overview render ----------
 // Statistik per PIC (dari filteredData): belum ditangani (open), selesai, umur terlama.
 function picStats(){
-    const now=Date.now(), m={};
+    const m=Object.create(null);
     filteredData.forEach(d=>{
         const k=picOf(d); const r=m[k]||(m[k]={pic:k,pending:0,withPr:0,done:0,open:0,total:0,oldest:null});
         r.total++;
@@ -2009,7 +1996,7 @@ function picStats(){
         const t=d.__t!==undefined?d.__t:new Date(d.timestamp).getTime();
         if(r.oldest==null||t<r.oldest) r.oldest=t;
     });
-    return Object.values(m).map(r=>({...r, pctDone: formatShare(r.done,r.total), oldestDays: r.oldest!=null?Math.max(0,Math.floor((now-r.oldest)/86400000)):null}))
+    return Object.values(m).map(r=>({...r, pctDone: formatShare(r.done,r.total), oldestDays: r.oldest!=null?daysSince(r.oldest):null}))
         .sort((a,b)=>b.open-a.open||b.pending-a.pending||a.pic.localeCompare(b.pic));
 }
 function focusPic(pic){
@@ -2076,7 +2063,8 @@ function renderOverview(){
     };
 
     renderTopList('topLokasi', countBy('lokasi'), '#ef4444', 'fa-map-pin', 'Tidak ada lokasi');
-    renderTopList('topSparepart', countBy(d=>d.sparepart), '#f59e0b', 'fa-boxes', 'Tidak ada data sparepart');
+    const parts=buildSparepartStats().list;
+    renderTopList('topSparepart', Object.fromEntries(parts.map(i=>[i.name,i.total])), '#f59e0b', 'fa-boxes', 'Tidak ada data sparepart');
     renderTopList('topJenis', countBy('damageType'), '#8b5cf6', 'fa-triangle-exclamation', 'Tidak ada data kerusakan');
 
     // Quick insights
@@ -2087,8 +2075,6 @@ function renderOverview(){
         const done = filteredData.filter(d=>d.status==='Selesai').length;
         const withPr = filteredData.filter(d=>d.status==='Belum Ditangani'&&d.prNumber).length;
         const locCount = new Set(filteredData.map(d=>d.lokasi).filter(v=>v&&v!=='-')).size;
-        const spCount = new Set();
-        filteredData.forEach(d=>{ if(d.sparepart&&d.sparepart!=='-') d.sparepart.split(/;\s*/).forEach(s=>{if(s.trim())spCount.add(s.trim());}); });
         // Top lokasi
         const lEnt = Object.entries(countBy('lokasi')).sort((a,b)=>b[1]-a[1]);
         const topLoc = lEnt[0];
@@ -2096,11 +2082,11 @@ function renderOverview(){
         const latest = filteredData[0];
         const cards = [];
         if(topLoc && topLoc[1]>0){
-            cards.push({color:'red',icon:'fa-fire',title:`Hotspot utama`,text:`<b>${topLoc[0]}</b> dengan ${topLoc[1]} laporan (${formatShare(topLoc[1],total)} dari total)`});
+            cards.push({color:'red',icon:'fa-fire',title:`Hotspot utama`,text:`<b>${escapeHtml(topLoc[0])}</b> dengan ${topLoc[1]} laporan (${formatShare(topLoc[1],total)} dari total)`});
         }
         cards.push({color:'slate',icon:'fa-hourglass-half',title:'Belum ditangani',text:`<b>${pending}</b> laporan (${formatShare(pending,total)}) — ${withPr} di antaranya sudah punya nomor PR`});
         cards.push({color:'emerald',icon:'fa-circle-check',title:'Selesai ditangani',text:`<b>${done}</b> laporan sudah diperbaiki (${formatShare(done,total)})`});
-        cards.push({color:'indigo',icon:'fa-box-open',title:'Variasi sparepart',text:`<b>${spCount.size}</b> jenis sparepart berbeda dibutuhkan dalam periode ini`});
+        cards.push({color:'indigo',icon:'fa-box-open',title:'Variasi sparepart',text:`<b>${parts.length}</b> jenis sparepart berbeda dibutuhkan dalam periode ini`});
         cards.push({color:'blue',icon:'fa-location-dot',title:'Cakupan area',text:`${locCount} lokasi/unit berbeda mengalami kerusakan`});
         qi.innerHTML = cards.map(c=>`
             <div class="flex items-start gap-3 p-2.5 rounded-lg bg-slate-50/70 hover:bg-slate-50 transition">
@@ -2163,7 +2149,7 @@ function renderDamageTab(){
         const lokMap = {}; items.forEach(x=>{if(x.lokasi&&x.lokasi!=='-')lokMap[x.lokasi]=(lokMap[x.lokasi]||0)+1;});
         const topLok = Object.entries(lokMap).sort((a,b)=>b[1]-a[1]).slice(0,3);
         // Top sparepart
-        const spMap = {}; items.forEach(x=>{if(x.sparepart&&x.sparepart!=='-')x.sparepart.split(/;\s*/).forEach(s=>{s=s.trim();if(s)spMap[s]=(spMap[s]||0)+1;});});
+        const spMap = {}; items.forEach(x=>{if(x.sparepart&&x.sparepart!=='-')partNames(x.sparepart).forEach(s=>{s=s.trim();if(s)spMap[s]=(spMap[s]||0)+1;});});
         const topSp = Object.entries(spMap).sort((a,b)=>b[1]-a[1]).slice(0,3);
         const color = CC[idx%CC.length];
         const sevColor = pending/items.length > 0.6 ? 'text-red-600 bg-red-50' : pending/items.length > 0.3 ? 'text-amber-600 bg-amber-50' : 'text-emerald-600 bg-emerald-50';
@@ -2294,7 +2280,7 @@ function renderDivisiTab(){
         const dmgMap={}; items.forEach(x=>{if(x.damageType&&x.damageType!=='-')dmgMap[x.damageType]=(dmgMap[x.damageType]||0)+1;});
         const topDmg = Object.entries(dmgMap).sort((a,b)=>b[1]-a[1]).slice(0,5);
         // Top sparepart
-        const spMap={}; items.forEach(x=>{if(x.sparepart&&x.sparepart!=='-')x.sparepart.split(/;\s*/).forEach(s=>{s=s.trim();if(s)spMap[s]=(spMap[s]||0)+1;});});
+        const spMap={}; items.forEach(x=>{if(x.sparepart&&x.sparepart!=='-')partNames(x.sparepart).forEach(s=>{s=s.trim();if(s)spMap[s]=(spMap[s]||0)+1;});});
         const topSp = Object.entries(spMap).sort((a,b)=>b[1]-a[1]).slice(0,5);
         const color = DIV_COLORS[dv] || '#0ea5e9';
         // List terbaru per divisi
@@ -2419,7 +2405,7 @@ function openTypeSubDetail(kind, type, field, value){
         all:       [d=>true, `${label} ${type} · semua laporan`, type],
         lokasi:    [d=>d.lokasi===value, `${label} ${type} · Lokasi ${value}`, value],
         damageType:[d=>(d.damageType||'-')===value, `${label} ${type} · ${value}`, value],
-        sparepart: [d=>d.sparepart&&d.sparepart!=='-'&&d.sparepart.split(/;\s*/).map(x=>x.trim()).includes(value), `${label} ${type} · Sparepart ${value}`, value],
+        sparepart: [d=>d.sparepart&&d.sparepart!=='-'&&partNames(d.sparepart).map(x=>x.trim()).includes(value), `${label} ${type} · Sparepart ${value}`, value],
         tingkat:   [d=>effectiveTingkat(d)===value, `${label} ${type} · Tingkat ${value}`, type],
         pic:       [d=>picOf(d)===value, `${label} ${type} · PIC ${value}`, type],
         divisi:    [d=>d.divisi===value, `${label} ${type} · Divisi ${value}`, type],
@@ -2430,8 +2416,21 @@ function openTypeSubDetail(kind, type, field, value){
 }
 function openDivisiDetail(dv){ openGroupDetail({kind:'divisi', name:dv, title:'Divisi '+dv, icon:'fa-building', match:d=>d.divisi===dv, filterKey:'divisi', filterEl:'divisiFilter'}); }
 // Modal detail generik untuk satu kelompok laporan (jenis kerusakan / divisi)
+function filterGroupDetail(){
+    const cfg=openGroupDetail._cfg;
+    if(cfg.searchQuery){
+        state.search=cfg.searchQuery.toLowerCase();
+        document.getElementById('searchInput').value=cfg.searchQuery;
+    } else {
+        state[cfg.filterKey]=[cfg.name];
+        repop(cfg.filterEl,cfg.filterKey);
+    }
+    state.page=1;
+    applyFilters(); closeModal('dmgDetailModal'); switchTab('data');
+    showToast('Filter dashboard diterapkan','info');
+}
 function openGroupDetail(cfg){
-    const name=cfg.name, kind=cfg.kind; const q=name.replace(/'/g,"\\'");
+    const name=cfg.name, kind=cfg.kind;
     const all = rawData.filter(cfg.match);
     const inFilter = filteredData.filter(cfg.match);
     const items = (openDamageDetail._scope==='all' ? all : inFilter).slice().sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp));
@@ -2443,7 +2442,7 @@ function openGroupDetail(cfg){
     const byDiv=cnt('divisi'), byTk=cnt(null,d=>effectiveTingkat(d)), byPic=cnt(null,d=>picOf(d)), byLok=cnt('lokasi'), byDmg=cnt(null,_dmgName);
     const byEng=cnt(null,d=>d.engineType&&d.engineType!=='-'&&d.engineCode&&d.engineCode!=='-'?`${d.engineType} ${d.engineCode}`:null);
     const byIrr=cnt(null,d=>d.irrType&&d.irrType!=='-'&&d.irrCode&&d.irrCode!=='-'?`${d.irrType} ${d.irrCode}`:null);
-    const spAll={}, spOpen={}; items.forEach(d=>{ if(d.sparepart&&d.sparepart!=='-') d.sparepart.split(/;\s*/).forEach(x=>{ x=x.trim(); if(!x) return; spAll[x]=(spAll[x]||0)+1; if(d.status!=='Selesai') spOpen[x]=(spOpen[x]||0)+1; }); });
+    const spAll={}, spOpen={}; items.forEach(d=>{ if(d.sparepart&&d.sparepart!=='-') partNames(d.sparepart).forEach(x=>{ x=x.trim(); if(!x) return; spAll[x]=(spAll[x]||0)+1; if(d.status!=='Selesai') spOpen[x]=(spOpen[x]||0)+1; }); });
     const sp=Object.entries(spAll).sort((a,b)=>b[1]-a[1]);
     const withPr=items.filter(d=>d.status!=='Selesai'&&d.prNumber).length;
     // tren per bulan (6 bulan terakhir yang ada datanya)
@@ -2452,9 +2451,8 @@ function openGroupDetail(cfg){
     const fmtMon=k=>{ const [y,m]=k.split('-'); return new Date(+y,+m-1,1).toLocaleDateString('id-ID',{month:'short',year:'2-digit'}); };
     // lokasi berulang & laporan terbuka terlama
     const recur=byLok.filter(([,c])=>c>=2);
-    const now=Date.now();
     const oldest=items.filter(d=>d.status!=='Selesai').sort((a,b)=>new Date(a.timestamp)-new Date(b.timestamp)).slice(0,5);
-    const days=d=>Math.max(0,Math.floor((now-new Date(d.timestamp).getTime())/86400000));
+    const days=d=>daysSince(d.timestamp);
     const bar=(label,c,tot,color)=>`<div class="flex items-center gap-2 text-[11px] py-0.5"><span class="w-28 truncate text-slate-600" title="${escapeHtml(label)}">${escapeHtml(label)}</span><div class="flex-1 h-2 rounded bg-slate-100 overflow-hidden"><span class="block h-full rounded" style="width:${tot?Math.round(c/tot*100):0}%;background:${color}"></span></div><b class="w-8 text-right text-slate-700">${c}</b></div>`;
     const sec=(title,icon,inner)=>`<div class="rounded-xl border border-slate-100 p-3"><div class="text-[11px] font-bold text-slate-700 mb-1.5"><i class="fas ${icon} mr-1"></i>${title}</div>${inner||'<span class="text-[11px] text-slate-400">—</span>'}</div>`;
     const TK_COLOR={Berat:'#ef4444',Sedang:'#f59e0b',Ringan:'#10b981'};
@@ -2464,9 +2462,7 @@ function openGroupDetail(cfg){
       <div class="flex flex-wrap items-center gap-2 mb-3">
         ${cfg.backTo?`<button type="button" onclick="closeModal('dmgDetailModal'); openTypeDetail('${escapeHtml(cfg.backTo.kind)}','${escapeHtml(cfg.backTo.type).replace(/'/g,"\\'")}')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200"><i class="fas fa-arrow-left mr-1"></i>Kembali</button>`:''}
         <div class="flex items-center gap-1">${scopeBtn('filter',`Sesuai filter (${inFilter.length})`)}${scopeBtn('all',`Semua data (${all.length})`)}</div>
-        <button type="button" onclick="${cfg.searchQuery
-            ? `state.search='${escapeHtml(cfg.searchQuery).toLowerCase().replace(/'/g,"\\'")}'; var si=document.getElementById('searchInput'); if(si) si.value='${escapeHtml(cfg.searchQuery).replace(/'/g,"\\'")}';`
-            : `state.${cfg.filterKey}=['${escapeHtml(q)}']; repop('${cfg.filterEl}','${cfg.filterKey}');`} applyFilters(); closeModal('dmgDetailModal'); switchTab('data'); showToast('Dashboard difilter ke ${escapeHtml(cfg.title||name)}','info')" class="ml-auto px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-600 text-white hover:bg-sky-700"><i class="fas fa-filter mr-1"></i>Filter dashboard ke ${kind==='divisi'?'divisi':kind==='damage'?'jenis':'unit'} ini</button>
+        <button type="button" onclick="filterGroupDetail()" class="ml-auto px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-600 text-white hover:bg-sky-700"><i class="fas fa-filter mr-1"></i>Filter dashboard ke ${kind==='divisi'?'divisi':kind==='damage'?'jenis':'unit'} ini</button>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
         <div class="rounded-lg bg-slate-50 p-2.5"><div class="text-[9px] font-bold text-slate-400 uppercase">Total</div><div class="text-xl font-bold text-slate-800">${n}</div></div>
@@ -2475,6 +2471,7 @@ function openGroupDetail(cfg){
         <div class="rounded-lg bg-slate-50 p-2.5"><div class="text-[9px] font-bold text-slate-400 uppercase">Lokasi terdampak</div><div class="text-xl font-bold text-slate-800">${byLok.length}</div><div class="text-[10px] text-slate-500">${recur.length} lokasi berulang (≥2×)</div></div>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+        ${(kind==='engine'||kind==='irrigator') && !cfg.backTo ? sec('Jejak lokasi inspeksi · terbaru dahulu','fa-route',`<div class="max-h-36 overflow-y-auto">${items.filter((d,i)=>!i||d.lokasi!==items[i-1].lokasi).map(d=>`<div class="text-xs py-1">${fmtDateShort(d.timestamp)} · <b>${escapeHtml(d.lokasi)}</b> · ${escapeHtml(d.divisi)}</div>`).join('')}</div>`) : ''}
         ${sec('Tren per bulan','fa-chart-column', mons.length?`<div class="flex items-end gap-1.5 h-20">${mons.map(k=>`<div class="flex-1 flex flex-col items-center justify-end gap-0.5 h-full"><span class="text-[10px] font-bold text-slate-700">${byMon[k]}</span><div class="w-full rounded-t bg-sky-500" style="height:${Math.round(byMon[k]/monMax*100)}%"></div><span class="text-[9px] text-slate-500">${fmtMon(k)}</span></div>`).join('')}</div>`:'')}
         ${sec('Tingkat kerusakan','fa-gauge-high', byTk.map(([k,c])=>bar(k,c,n,TK_COLOR[k]||'#64748b')).join(''))}
         ${kind==='divisi' ? sec(`Jenis kerusakan (${byDmg.length})`,'fa-bug', `<div class="max-h-40 overflow-y-auto pr-1">${byDmg.map(([k,c],i)=>`<div class="cursor-pointer hover:bg-slate-50 rounded" onclick="openDamageDetail('${escapeHtml(k).replace(/'/g,"\\'")}')">${bar(k,c,n,CC[i%CC.length])}</div>`).join('')}</div>`) : sec('Per divisi','fa-building', byDiv.map(([k,c])=>bar(k,c,n,DIV_COLORS[k]||'#6366f1')).join(''))}
@@ -2553,7 +2550,7 @@ function aggregateByUnit(typeField, codeField, data) {
         u.items.forEach(x=>{
             if(x.lokasi&&x.lokasi!=='-') u.locMap[x.lokasi]=(u.locMap[x.lokasi]||0)+1;
             if(x.damageType&&x.damageType!=='-') u.dmgMap[x.damageType]=(u.dmgMap[x.damageType]||0)+1;
-            if(x.sparepart&&x.sparepart!=='-') x.sparepart.split(/;\s*/).forEach(s=>{s=s.trim();if(s)u.spMap[s]=(u.spMap[s]||0)+1;});
+            if(x.sparepart&&x.sparepart!=='-') partNames(x.sparepart).forEach(s=>{s=s.trim();if(s)u.spMap[s]=(u.spMap[s]||0)+1;});
             if(x.divisi&&x.divisi!=='-') u.divMap[x.divisi]=(u.divMap[x.divisi]||0)+1;
         });
         u.latest = u.items.slice().sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp))[0];
@@ -2588,7 +2585,7 @@ function renderUnitTypeCards(cardsContainerId, data, typeField, colorMap, defaul
         const dmg={}, sp={};
         t.items.forEach(x=>{
             if(x.damageType&&x.damageType!=='-') dmg[x.damageType]=(dmg[x.damageType]||0)+1;
-            if(x.sparepart&&x.sparepart!=='-') x.sparepart.split(/;\s*/).forEach(s=>{s=s.trim();if(s)sp[s]=(sp[s]||0)+1;});
+            if(x.sparepart&&x.sparepart!=='-') partNames(x.sparepart).forEach(s=>{s=s.trim();if(s)sp[s]=(sp[s]||0)+1;});
         });
         const topDmg = Object.entries(dmg).sort((a,b)=>b[1]-a[1])[0];
         const topSp = Object.entries(sp).sort((a,b)=>b[1]-a[1])[0];
@@ -2644,7 +2641,7 @@ function openTypeDetail(kind, type){
     const byDmg = cnt(items, x=>x.damageType);
     const byDiv = cnt(items, x=>x.divisi);
     const byUnit = cnt(items, x=>x[cf]&&x[cf]!=='-'?`${type} ${x[cf]}`:null);
-    const spm={}; items.forEach(x=>{ if(x.sparepart&&x.sparepart!=='-') x.sparepart.split(/;\s*/).forEach(v=>{v=v.trim(); if(v) spm[v]=(spm[v]||0)+1;}); });
+    const spm={}; items.forEach(x=>{ if(x.sparepart&&x.sparepart!=='-') partNames(x.sparepart).forEach(v=>{v=v.trim(); if(v) spm[v]=(spm[v]||0)+1;}); });
     const bySp = Object.entries(spm).sort((a,b)=>b[1]-a[1]);
     const dates = items.map(x=>new Date(x.timestamp)).filter(d=>!isNaN(d)).sort((a,b)=>a-b);
     // Lokasi ↔ kerusakan (matriks ringkas: tiap lokasi, kerusakan apa saja)
@@ -2686,7 +2683,7 @@ function openTypeDetail(kind, type){
     const byPic = cnt(items, x=>picOf(x));
     const pendItems = items.filter(x=>x.status!=='Selesai');
     const withPr = pendItems.filter(x=>x.prNumber).length;
-    const ages = pendItems.map(x=>Math.max(0,Math.floor((now-new Date(x.timestamp))/86400000)));
+    const ages = pendItems.map(x=>daysSince(x.timestamp));
     const avgAge = ages.length ? Math.round(ages.reduce((a,b)=>a+b,0)/ages.length) : 0;
     const oldest = [...pendItems].sort((a,b)=>new Date(a.timestamp)-new Date(b.timestamp)).slice(0,5);
     const recur = byLok.filter(([,c])=>c>=2);
@@ -2724,7 +2721,7 @@ function openTypeDetail(kind, type){
     const tkHtml = byTk.length ? byTk.map(([k,v])=>`<button type="button" onclick="openTypeSubDetail('${K}','${T}','tingkat','${q(k)}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-0.5 hover:bg-slate-100 text-left"><span class="w-16 font-medium text-slate-700">${escapeHtml(k)}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${tkCls[k]||'bg-slate-400'}" style="width:${Math.round(v/total*100)}%"></div></div><span class="w-16 text-right font-bold text-slate-700">${v} <span class="font-normal text-slate-400">(${formatShare(v,total)})</span></span></button>`).join('') : '<div class="text-xs text-slate-400 italic">—</div>';
     const picHtml = byPic.length ? byPic.map(([k,v])=>`<button type="button" onclick="openTypeSubDetail('${K}','${T}','pic','${q(k)}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-0.5 hover:bg-slate-100 text-left"><span class="w-24 truncate font-medium text-slate-700">${escapeHtml(k)}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-violet-500" style="width:${Math.round(v/total*100)}%"></div></div><span class="w-8 text-right font-bold text-slate-700">${v}</span></button>`).join('') : '<div class="text-xs text-slate-400 italic">—</div>';
     const monHtml = mons.length ? `<div class="flex items-end gap-1.5 h-20">${mons.map(k=>`<div class="flex-1 flex flex-col items-center justify-end gap-1 h-full"><span class="text-[10px] font-bold text-slate-700">${byMon[k]}</span><div class="w-full rounded-t-md" style="height:${Math.max(6,byMon[k]/monMax*100)}%;background:${color}"></div><span class="text-[9px] text-slate-500 whitespace-nowrap">${fmtMon(k)}</span></div>`).join('')}</div>` : '<div class="text-xs text-slate-400 italic">—</div>';
-    const oldestHtml = oldest.length ? oldest.map(x=>{ const age=Math.max(0,Math.floor((now-new Date(x.timestamp))/86400000)); const ri=rawIndexOf(x); return `<div class="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-red-100 last:border-0"><div class="min-w-0"><span class="font-semibold text-slate-800">${escapeHtml(x.lokasi)}</span> <span class="text-slate-400">· ${x[cf]&&x[cf]!=='-'?escapeHtml(type+' '+x[cf]):''}</span> <span class="text-slate-600">· ${escapeHtml(x.damageType||'-')}</span>${x.prNumber?` <span class="text-[10px] text-sky-700">PR ${escapeHtml(x.prNumber)}</span>`:''}</div><div class="flex items-center gap-1.5 flex-shrink-0"><span class="font-bold ${age>30?'text-red-700':age>14?'text-amber-700':'text-slate-700'}">${age} hari</span>${getWriteUrl()&&ri>=0?`<button type="button" onclick="closeModal('typeDetailModal');openEditModalRaw(${ri})" class="act-btn edit" title="Edit"><i class="fas fa-pen"></i></button>`:''}</div></div>`; }).join('') : '<div class="text-xs text-emerald-700"><i class="fas fa-circle-check mr-1"></i>Semua laporan sudah ditangani</div>';
+    const oldestHtml = oldest.length ? oldest.map(x=>{ const age=daysSince(x.timestamp); const ri=rawIndexOf(x); return `<div class="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-red-100 last:border-0"><div class="min-w-0"><span class="font-semibold text-slate-800">${escapeHtml(x.lokasi)}</span> <span class="text-slate-400">· ${x[cf]&&x[cf]!=='-'?escapeHtml(type+' '+x[cf]):''}</span> <span class="text-slate-600">· ${escapeHtml(x.damageType||'-')}</span>${x.prNumber?` <span class="text-[10px] text-sky-700">PR ${escapeHtml(x.prNumber)}</span>`:''}</div><div class="flex items-center gap-1.5 flex-shrink-0"><span class="font-bold ${age>30?'text-red-700':age>14?'text-amber-700':'text-slate-700'}">${age} hari</span>${getWriteUrl()&&ri>=0?`<button type="button" onclick="closeModal('typeDetailModal');openEditModalRaw(${ri})" class="act-btn edit" title="Edit"><i class="fas fa-pen"></i></button>`:''}</div></div>`; }).join('') : '<div class="text-xs text-emerald-700"><i class="fas fa-circle-check mr-1"></i>Semua laporan sudah ditangani</div>';
 
     modal.querySelector('.modal').innerHTML = `
         <div class="p-5 text-white" style="background:linear-gradient(135deg,${color},${shade(color,-25)})">
@@ -2779,7 +2776,7 @@ function openSumurDetail(field, value){
         all:   [d=>true, 'Sumur · semua laporan', 'sumur'],
         lokasi:[d=>d.lokasi===value, `Sumur · Lokasi ${value}`, value],
         damageType:[d=>(d.damageType||'-')===value, `Sumur · ${value}`, value],
-        sparepart:[d=>d.sparepart&&d.sparepart!=='-'&&d.sparepart.split(/;\s*/).map(x=>x.trim()).includes(value), `Sumur · Sparepart ${value}`, value],
+        sparepart:[d=>d.sparepart&&d.sparepart!=='-'&&partNames(d.sparepart).map(x=>x.trim()).includes(value), `Sumur · Sparepart ${value}`, value],
         pic:   [d=>picOf(d)===value, `Sumur · PIC ${value}`, value],
         divisi:[d=>d.divisi===value, `Sumur · Divisi ${value}`, value],
         tingkat:[d=>effectiveTingkat(d)===value, `Sumur · Tingkat ${value}`, value],
@@ -2793,9 +2790,9 @@ function renderSumurTab(){
     const now=Date.now();
     const cnt=(fn)=>{ const m={}; items.forEach(d=>{ const k=fn(d); if(k&&k!=='-') m[k]=(m[k]||0)+1; }); return Object.entries(m).sort((a,b)=>b[1]-a[1]); };
     const byLok=cnt(d=>d.lokasi), byPic=cnt(d=>picOf(d)), byDiv=cnt(d=>d.divisi), byTk=cnt(d=>effectiveTingkat(d));
-    const spm={}; items.forEach(d=>{ if(d.sparepart&&d.sparepart!=='-') d.sparepart.split(/;\s*/).forEach(x=>{x=x.trim(); if(x) spm[x]=(spm[x]||0)+1;}); });
+    const spm={}; items.forEach(d=>{ if(d.sparepart&&d.sparepart!=='-') partNames(d.sparepart).forEach(x=>{x=x.trim(); if(x) spm[x]=(spm[x]||0)+1;}); });
     const bySp=Object.entries(spm).sort((a,b)=>b[1]-a[1]);
-    const ages=pend.map(d=>Math.max(0,Math.floor((now-new Date(d.timestamp))/86400000)));
+    const ages=pend.map(d=>daysSince(d.timestamp));
     const avgAge=ages.length?Math.round(ages.reduce((a,b)=>a+b,0)/ages.length):0;
     const berat=items.filter(d=>effectiveTingkat(d)==='Berat').length;
     const recur=byLok.filter(([,c])=>c>=2).length;
@@ -2824,7 +2821,7 @@ function renderSumurTab(){
             <div class="rounded-md bg-red-50 py-1.5"><div class="text-sm font-bold text-red-700">${ages.filter(a=>a>30).length}</div><div class="text-[9px] text-slate-500">&gt;30 hari</div></div>
         </div><div class="text-[10px] text-slate-400 mt-1">Usia laporan yang belum ditangani</div>`);
     const open=[...pend].sort((a,b)=>new Date(a.timestamp)-new Date(b.timestamp)).slice(0,12);
-    set('sumurOpen', open.length ? `<div class="space-y-1.5">${open.map(d=>{ const age=Math.max(0,Math.floor((now-new Date(d.timestamp))/86400000)); const ri=rawIndexOf(d); return `<div class="flex items-center justify-between gap-2 text-xs p-2.5 rounded-lg border border-slate-100 hover:bg-slate-50">
+    set('sumurOpen', open.length ? `<div class="space-y-1.5">${open.map(d=>{ const age=daysSince(d.timestamp); const ri=rawIndexOf(d); return `<div class="flex items-center justify-between gap-2 text-xs p-2.5 rounded-lg border border-slate-100 hover:bg-slate-50">
         <div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><span class="font-semibold text-slate-800"><i class="fas fa-location-dot text-red-400 text-[9px] mr-1"></i>${escapeHtml(d.lokasi)}</span><span class="text-slate-400">· ${escapeHtml(d.divisi)}</span>${tingkatBadge(effectiveTingkat(d))}${d.prNumber?`<span class="text-[10px] text-sky-700 font-semibold">PR ${escapeHtml(d.prNumber)}</span>`:'<span class="text-[10px] text-slate-400">belum ada PR</span>'}</div>
         <div class="text-slate-700 mt-0.5"><b>${escapeHtml(d.damageType||'-')}</b>${d.keterangan?` — ${escapeHtml(d.keterangan)}`:''}</div>
         ${d.sparepart&&d.sparepart!=='-'?`<div class="text-[10.5px] text-amber-700 mt-0.5"><i class="fas fa-cog text-[8px] mr-1"></i>${escapeHtml(d.sparepart)}</div>`:''}</div>
@@ -3286,7 +3283,11 @@ function assetCategory(d){
     if(/pompa|sumur/i.test(d.damageType||'')) return 'Pompa Sumur';
     return 'Lainnya';
 }
-function daysSince(ts){ const t=new Date(ts); if(isNaN(t)) return 0; return Math.max(0, Math.floor((startOfDay(new Date())-startOfDay(t))/86400000)); }
+function daysSince(ts){
+    const t=new Date(ts);
+    if(isNaN(t)) return 0;
+    return Math.max(0,Metrics.day(localIsoDate(new Date()))-Metrics.day(localIsoDate(t)));
+}
 
 function effectiveTingkat(d){ return d.tingkat || classifySeverity(d).level; }
 function classifySeverity(d){
@@ -3487,13 +3488,14 @@ function onSearchInput(v){
 // ---------- Export ----------
 function exportCSV(){
     const headers=['Timestamp','Tanggal Inspeksi','Lokasi','Divisi','Jenis Engine','Kode Engine','Jenis Irrigator','Kode Irrigator','Jenis Kerusakan','Keterangan Kerusakan','Spareparts Yang Dibutuhkan','Nomor PR / Notifikasi','Status','Tingkat Kerusakan','Status Perbaikan','PIC'];
-    const rows=filteredData.map(d=>[(isNaN(new Date(d.timestamp))?String(d.__rawTs||''):new Date(d.timestamp).toISOString()),d.tanggalInspeksi,d.lokasi,d.divisi,d.engineType,d.engineCode,d.irrType,d.irrCode,d.damageType,d.keterangan,d.sparepart,d.prNumber||'',d.status,effectiveTingkat(d),d.repairStatus||'Belum',d.pic&&d.pic!=='-'?d.pic:'']);
-    const csv=[headers.join(','),...rows.map(r=>r.map(c=>`"${(c==null?'':String(c)).replace(/"/g,'""')}"`).join(','))].join('\n');
+    const rows=filteredData.map(d=>[d.__rawTs||d.timestamp,d.tanggalInspeksi,d.lokasi,d.divisi,d.engineType,d.engineCode,d.irrType,d.irrCode,d.damageType,d.keterangan,d.sparepart,d.prNumber||'',d.status,effectiveTingkat(d),d.repairStatus||'Belum',d.pic&&d.pic!=='-'?d.pic:'']);
+    const csv=[headers,...rows].map(r=>r.map(Metrics.csvCell).join(',')).join('\r\n');
     const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
     a.download=`PG2_Spareparts_Report_${isoDate(new Date())}.csv`;
     a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);
     showToast('Data berhasil di-export ke CSV','success');
 }
 
@@ -3503,7 +3505,7 @@ function showToast(msg,type='info'){
     const icons={success:'check-circle',warning:'exclamation-triangle',error:'times-circle',info:'info-circle'};
     const t=document.createElement('div');
     t.className=`fixed top-20 right-4 ${colors[type]} text-white px-4 py-3 rounded-lg shadow-xl z-50 flex items-center gap-2 fade-in text-sm font-medium max-w-sm`;
-    t.innerHTML=`<i class="fas fa-${icons[type]}"></i><span>${msg}</span>`;
+    t.innerHTML=`<i class="fas fa-${icons[type]}"></i><span>${escapeHtml(msg)}</span>`;
     document.body.appendChild(t);
     setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),300);},4000);
 }
@@ -4660,6 +4662,12 @@ document.addEventListener('DOMContentLoaded',()=>{
     });
     const si=document.getElementById('searchInput');
     if(si) si.addEventListener('input', e => onSearchInput(e.target.value));
+    const nav=document.getElementById('mobileTabs');
+    document.querySelectorAll('#tabNav .tab-btn').forEach(btn=>{
+        const label=btn.cloneNode(true);
+        label.querySelectorAll('span').forEach(el=>el.remove());
+        nav.add(new Option(label.textContent.trim(),btn.dataset.tab));
+    });
     refreshData(false);
     // Sinkronisasi HANYA saat halaman dimuat/reload dan saat tombol Sync (Refresh) ditekan.
     // Auto-refresh berkala, sinkron saat tab kembali aktif, dan saat koneksi pulih DINONAKTIFKAN
