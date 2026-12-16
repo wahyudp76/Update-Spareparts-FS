@@ -1,15 +1,15 @@
 // PG2 Dashboard service worker — network-first with robust cache-busting
-const CACHE = 'pg2-dashboard-v70';
+const CACHE = 'pg2-dashboard-v71';
 const CACHE_PREFIX = 'pg2-dashboard-v';
 const ASSETS = [
   './',
   './index.html',
-  './app.js?v=70',
-  './operations.js?v=70',
-  './ops-metrics.js?v=70',
-  './operations.css?v=70',
-  './config.js?v=70',
-  './assets/tailwind.css?v=70',
+  './app.js?v=71',
+  './operations.js?v=71',
+  './ops-metrics.js?v=71',
+  './operations.css?v=71',
+  './config.js?v=71',
+  './assets/tailwind.css?v=71',
   './manifest.webmanifest',
   './assets/icon.svg',
   './assets/icon-maskable.svg',

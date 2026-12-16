@@ -355,6 +355,12 @@ Kartu divisi (PG2/FM4/OP2) dan tombol **Detail lengkap** di tab *Per Divisi* mem
 - **v50** — Form Tambah/Edit: pilihan **Yang Rusak** (Engine / Irrigator / Sumur) di bawah Lokasi; kolom unit otomatis dikosongkan & dinonaktifkan sesuai pilihan, daftar Jenis Kerusakan menyesuaikan (sumur: Pompa Sumur Bor, Gland Packing, Pipa Kolom, Baut Kolom, As Kolom). Tab baru **Sumur** dengan KPI, tren, jenis kerusakan, lokasi rawan, sparepart, PIC/divisi, tingkat & usia, dan daftar belum ditangani.
 - v49: pada modal Detail Jenis Engine/Irigator, "+N lainnya" di kartu Lokasi / Jenis kerusakan / Unit / Sparepart kini tombol buka-tutup yang menampilkan **semua** item sisanya (bisa di-scroll, tiap baris tetap bisa diklik ke detail); daftar PIC ditampilkan lengkap.
 
+### v71 — Navigasi ringkas berbasis menu
+
+- Mengganti deretan 12 tab dengan satu bilah navigasi berkelompok: Ikhtisar, Operasional, Analisis, Aset, Spareparts, dan Laporan. Menu dropdown menjaga semua halaman tetap mudah ditemukan tanpa memenuhi layar.
+- Pada ponsel, bilah navigasi diringkas menjadi tombol Menu dengan nama halaman aktif; menu dapat dibuka/tutup, dan submenu disusun vertikal. Navigasi mendukung keyboard dan atribut aksesibilitas, menutup dengan Esc atau klik di luar.
+- Badge jumlah laporan tetap tersedia; angka outstanding juga terlihat pada tombol menu ponsel. Navigasi sticky tetap mudah dijangkau saat menggulir.
+
 ### v70 — Briefing, Outstanding, Kinerja & Aset, Pareto
 
 - Semua analisis memakai filter global dan tanggal inspeksi. Pada pilihan Semua, briefing membandingkan 7 hari hingga inspeksi terakhir dengan 7 hari sebelumnya. Periode lain dibandingkan dengan jumlah hari yang sama sebelumnya. Ini perbandingan kelompok laporan dengan **status terkini**, bukan rekonstruksi backlog historis. Mode presentasi dapat ditutup dengan Esc.
