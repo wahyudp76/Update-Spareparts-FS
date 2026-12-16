@@ -30,8 +30,9 @@ const Operations = (() => {
     today = localIsoDate(new Date());
     rows = Metrics.prepare(data, today, effectiveTingkat, picOf);
     const count = rows.filter((r) => r.open).length;
-    $('badgeOpen').textContent = count;
-    $('mobileOpenBadge').textContent = count;
+    document.querySelectorAll('[data-nav-badge="open"]').forEach(badge => {
+      badge.textContent = count;
+    });
     mode = '';
     band = '';
     compare = '';

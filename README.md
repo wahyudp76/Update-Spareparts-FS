@@ -355,6 +355,11 @@ Kartu divisi (PG2/FM4/OP2) dan tombol **Detail lengkap** di tab *Per Divisi* mem
 - **v50** — Form Tambah/Edit: pilihan **Yang Rusak** (Engine / Irrigator / Sumur) di bawah Lokasi; kolom unit otomatis dikosongkan & dinonaktifkan sesuai pilihan, daftar Jenis Kerusakan menyesuaikan (sumur: Pompa Sumur Bor, Gland Packing, Pipa Kolom, Baut Kolom, As Kolom). Tab baru **Sumur** dengan KPI, tren, jenis kerusakan, lokasi rawan, sparepart, PIC/divisi, tingkat & usia, dan daftar belum ditangani.
 - v49: pada modal Detail Jenis Engine/Irigator, "+N lainnya" di kartu Lokasi / Jenis kerusakan / Unit / Sparepart kini tombol buka-tutup yang menampilkan **semua** item sisanya (bisa di-scroll, tiap baris tetap bisa diklik ke detail); daftar PIC ditampilkan lengkap.
 
+### v72 — Sidebar desktop & navigasi bawah mobile
+
+- Desktop memakai sidebar tetap di sisi kiri dengan 12 halaman yang dikelompokkan (Ringkasan, Operasional, Analisis, Aset, Pengadaan, Laporan); area dashboard bergeser agar tidak tertutup sidebar.
+- Pada layar kecil, navigasi mengikuti pola Field-Support-PG2: bottom bar untuk Ikhtisar, Terbuka, Kinerja, dan Spareparts; tombol **Lainnya** membuka lembar pilihan semua halaman. Badge kategori tetap sinkron, bersama status halaman aktif, dukungan Escape/scrim, fokus keyboard, dan safe-area perangkat.
+
 ### v71 — Navigasi ringkas berbasis menu
 
 - Mengganti deretan 12 tab dengan satu bilah navigasi berkelompok: Ikhtisar, Operasional, Analisis, Aset, Spareparts, dan Laporan. Menu dropdown menjaga semua halaman tetap mudah ditemukan tanpa memenuhi layar.
