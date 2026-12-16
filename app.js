@@ -1170,86 +1170,72 @@ document.addEventListener('click', (e) => {
     }
 });
 
-// ---------- Navigasi dashboard ----------
-function closeDashboardNavigation() {
-    document.querySelectorAll('#tabNav .nav-group').forEach(group => {
-        group.classList.remove('is-open');
-        const toggle = group.querySelector('.nav-group-toggle');
-        const menu = toggle && document.getElementById(toggle.getAttribute('aria-controls'));
-        if (toggle) toggle.setAttribute('aria-expanded', 'false');
-        if (menu) menu.hidden = true;
-    });
-    const card = document.getElementById('tabCard');
-    const toggle = document.getElementById('navMenuToggle');
-    if (card) card.classList.remove('is-open');
-    if (toggle) {
-        toggle.setAttribute('aria-expanded', 'false');
-        const icon = toggle.querySelector('.nav-toggle-icon');
-        if (icon) icon.className = 'fas fa-bars nav-toggle-icon';
-    }
+// ---------- Navigasi sidebar desktop + bottom sheet mobile ----------
+function setMoreNav(open) {
+    const sheet = document.getElementById('moreSheet');
+    const button = document.getElementById('moreBtn');
+    const scrim = document.getElementById('moreScrim');
+    document.body.classList.toggle('nav-more-open', !!open);
+    if (sheet) sheet.setAttribute('aria-hidden', String(!open));
+    if (scrim) scrim.setAttribute('aria-hidden', String(!open));
+    if (button) button.setAttribute('aria-expanded', String(!!open));
 }
 
-function toggleDashboardNav() {
-    const card = document.getElementById('tabCard');
-    const toggle = document.getElementById('navMenuToggle');
-    if (!card || !toggle) return;
-    const open = !card.classList.contains('is-open');
-    card.classList.toggle('is-open', open);
-    toggle.setAttribute('aria-expanded', String(open));
-    const icon = toggle.querySelector('.nav-toggle-icon');
-    if (icon) icon.className = open ? 'fas fa-xmark nav-toggle-icon' : 'fas fa-bars nav-toggle-icon';
-    if (!open) closeDashboardNavigation();
-}
-
-function toggleNavGroup(toggle) {
-    const group = toggle.closest('.nav-group');
-    if (!group) return;
-    const open = toggle.getAttribute('aria-expanded') !== 'true';
-    document.querySelectorAll('#tabNav .nav-group').forEach(other => {
-        other.classList.remove('is-open');
-        const otherToggle = other.querySelector('.nav-group-toggle');
-        const menu = otherToggle && document.getElementById(otherToggle.getAttribute('aria-controls'));
-        if (otherToggle) otherToggle.setAttribute('aria-expanded', 'false');
-        if (menu) menu.hidden = true;
-    });
+function toggleMoreNav() {
+    const open = !document.body.classList.contains('nav-more-open');
+    setMoreNav(open);
     if (open) {
-        group.classList.add('is-open');
-        toggle.setAttribute('aria-expanded', 'true');
-        const menu = document.getElementById(toggle.getAttribute('aria-controls'));
-        if (menu) menu.hidden = false;
+        const close = document.getElementById('moreClose');
+        if (close) close.focus();
     }
+}
+
+function closeMoreNav(restoreFocus = false) {
+    const wasOpen = document.body.classList.contains('nav-more-open');
+    setMoreNav(false);
+    const button = document.getElementById('moreBtn');
+    if (restoreFocus && wasOpen && button) button.focus();
 }
 
 function syncDashboardNavigation(tab) {
-    const links = [...document.querySelectorAll('#tabNav [data-tab]')];
-    const active = links.find(link => link.dataset.tab === tab);
-    links.forEach(link => {
+    document.querySelectorAll('.nav-item[data-tab]').forEach(link => {
         const selected = link.dataset.tab === tab;
         link.classList.toggle('active', selected);
         if (selected) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
     });
-    document.querySelectorAll('#tabNav .nav-group').forEach(group => {
-        group.classList.toggle('is-active', !!group.querySelector(`[data-tab="${tab}"].active`));
-    });
-    const label = active && active.querySelector('.nav-label');
-    const current = document.getElementById('currentNavLabel');
-    if (current && label) current.textContent = label.textContent.trim();
+    const bottomLink = [...document.querySelectorAll('#bottomNav .nav-item[data-tab]')]
+        .some(link => link.dataset.tab === tab);
+    const moreButton = document.getElementById('moreBtn');
+    if (moreButton) {
+        moreButton.classList.toggle('active', !bottomLink);
+        if (!bottomLink) moreButton.setAttribute('aria-current', 'page');
+        else moreButton.removeAttribute('aria-current');
+    }
 }
 
-document.addEventListener('click', event => {
-    if (!event.target.closest('#tabCard')) closeDashboardNavigation();
-});
 document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
-    const card = document.getElementById('tabCard');
-    const openGroup = document.querySelector('#tabNav .nav-group.is-open');
-    if (!card || (!card.classList.contains('is-open') && !openGroup)) return;
-    const focusTarget = card.classList.contains('is-open')
-        ? document.getElementById('navMenuToggle')
-        : openGroup.querySelector('.nav-group-toggle');
-    closeDashboardNavigation();
-    if (focusTarget) focusTarget.focus();
+    if (!document.body.classList.contains('nav-more-open')) return;
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        closeMoreNav(true);
+        return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [...document.querySelectorAll('#moreSheet button:not([disabled])')]
+        .filter(button => button.getClientRects().length);
+    if (!focusable.length) return;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+    }
+});
+window.addEventListener('resize', () => {
+    if (window.innerWidth > 900) closeMoreNav();
 });
 
 // ── Tombol hapus isi (×) untuk kolom pencarian (header, sparepart, lokasi form) ──
@@ -1274,9 +1260,10 @@ document.addEventListener('DOMContentLoaded', ()=>attachClearButtons());
 
 function switchTab(tab) {
     if (tab !== 'overview' && document.body.classList.contains('op-present')) Operations.present();
+    const cameFromMore = document.body.classList.contains('nav-more-open');
     state.tab = tab;
     syncDashboardNavigation(tab);
-    closeDashboardNavigation();
+    closeMoreNav(cameFromMore);
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
     // Render konten yang baru dipilih bila belum + chart yang sekarang terlihat.
     if (__dirtyTabs.has(tab)) renderTabContent(tab);
@@ -3533,22 +3520,25 @@ function renderSeverityTab(){
 
 // ---------- Tab badges ----------
 function updateTabBadges(){
-    const bd=document.getElementById('badgeDamage');
-    const bv=document.getElementById('badgeDivisi');
-    const be=document.getElementById('badgeEngine');
-    const bi=document.getElementById('badgeIrr');
+    const setBadge = (name, value) => {
+        document.querySelectorAll(`[data-nav-badge="${name}"]`).forEach(badge => {
+            badge.textContent = value;
+        });
+    };
     const types = new Set(filteredData.map(d=>d.damageType).filter(v=>v&&v!=='-')).size;
     const divs = new Set(filteredData.map(d=>d.divisi).filter(v=>v&&v!=='-')).size;
     const engUnits = new Set(filteredData.filter(d=>d.engineCode&&d.engineCode!=='-'&&d.engineType&&d.engineType!=='-').map(d=>`${d.engineType} ${d.engineCode}`)).size;
     const irrUnits = new Set(filteredData.filter(d=>d.irrCode&&d.irrCode!=='-'&&d.irrType&&d.irrType!=='-').map(d=>`${d.irrType} ${d.irrCode}`)).size;
-    if(bd) bd.textContent = types;
-    if(bv) bv.textContent = divs;
-    if(be) be.textContent = engUnits;
-    const bsu=document.getElementById('badgeSumur'); if(bsu) bsu.textContent = filteredData.filter(d=>isSumur(d)&&isOpen(d)).length;
-    const bs=document.getElementById('badgeSeverity'); if(bs) bs.textContent = filteredData.filter(d=>isOpen(d)&&effectiveTingkat(d)==='Berat').length;
+    setBadge('damage', types);
+    setBadge('divisi', divs);
+    setBadge('engine', engUnits);
+    setBadge('irrigator', irrUnits);
+    setBadge('sumur', filteredData.filter(d=>isSumur(d)&&isOpen(d)).length);
+    setBadge('severity', filteredData.filter(d=>isOpen(d)&&effectiveTingkat(d)==='Berat').length);
     // Badge spareparts: jumlah jenis sparepart yang masih dibutuhkan (laporan belum selesai) — murah, tanpa render tab
-    const bsp=document.getElementById('badgeSpareparts'); if(bsp){ const ks=new Set(); filteredData.forEach(d=>{ if(isOpen(d)) splitSpareparts(d.sparepart).forEach(x=>ks.add(x.key)); }); bsp.textContent = ks.size; }
-    if(bi) bi.textContent = irrUnits;
+    const ks = new Set();
+    filteredData.forEach(d=>{ if(isOpen(d)) splitSpareparts(d.sparepart).forEach(x=>ks.add(x.key)); });
+    setBadge('spareparts', ks.size);
 }
 
 // ---------- Search debounce ----------
