@@ -16,13 +16,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="preconnect" href="https://docs.google.com" crossorigin>
-    <link rel="stylesheet" href="assets/tailwind.css?v=70">
+    <link rel="stylesheet" href="assets/tailwind.css?v=71">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- Konfigurasi situs (edit config.js untuk mengaktifkan fitur global seperti edit/hapus) -->
-    <script>window.APP_VERSION="v70";</script>
-    <script src="config.js?v=70"></script>
+    <script>window.APP_VERSION="v71";</script>
+    <script src="config.js?v=71"></script>
     <style>
         *{font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased}
         /* Tailwind kini dikompilasi statis (assets/tailwind.css) dan dimuat SEBELUM blok ini; pastikan .hidden selalu menang atas display kelas kustom (.chip, .status-badge, dll.) */
@@ -49,19 +49,13 @@
         .sky-topbar{position:sticky}
         .sky-wave{position:relative;overflow:hidden}
         .sky-wave::after{content:'';position:absolute;inset:0;pointer-events:none;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 120' preserveAspectRatio='none'><path d='M0,64 C240,120 480,0 720,48 C960,96 1200,24 1440,72 L1440,120 L0,120 Z' fill='%230ea5e9' fill-opacity='0.07'/><path d='M0,88 C260,30 520,110 780,64 C1040,18 1240,100 1440,52 L1440,120 L0,120 Z' fill='%2338bdf8' fill-opacity='0.07'/></svg>") bottom/100% 60px no-repeat}
-        #tabCard{overflow:hidden}
+        #tabCard{overflow:visible}
         #tabCard::before{content:'';display:block;height:3px;background:linear-gradient(90deg,#0ea5e9,#38bdf8,#7dd3fc)}
         .stat-sky{background:linear-gradient(135deg,#f0f9ff,#fff);border-color:#bae6fd}
         .card-hover:hover{box-shadow:0 2px 4px rgba(15,23,42,.05),0 8px 24px rgba(15,23,42,.06);transform:translateY(-2px)}
         .card-hover{transition:all .25s ease}
         .stat-number{font-family:'Space Grotesk',sans-serif;font-weight:700;letter-spacing:-0.03em}
         .filter-btn.active{background:linear-gradient(135deg,#0ea5e9,#0369a1);color:#fff;box-shadow:0 4px 10px rgba(14,165,233,.3);border-color:transparent}
-        .tab-btn{position:relative;padding:10px 16px;font-size:13px;font-weight:600;color:#64748b;transition:all .2s;border-bottom:2px solid transparent;white-space:nowrap}
-        .tab-btn:hover{color:#0369a1;background:#f0f9ff}
-        .tab-btn.active{color:#0284c7;border-bottom-color:#0ea5e9;background:linear-gradient(180deg,rgba(14,165,233,.08),transparent)}
-        .tab-btn .tab-icon{display:inline-block;width:20px;text-align:center;margin-right:6px;font-size:11px}
-        .tab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:18px;padding:0 6px;border-radius:9px;background:#e2e8f0;color:#475569;font-size:10px;font-weight:700;margin-left:6px}
-        .tab-btn.active .tab-badge{background:#e0f2fe;color:#0369a1}
         .tab-pane{display:none;animation:fi .35s ease both}
         .tab-pane.active{display:block}
         .chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:8px}
@@ -76,7 +70,7 @@
            eksplisit dengan z-index tinggi; kartu tab tetap z-index rendah. */
         #filterPanel{position:relative;z-index:40}
         #filterPanel .ms-menu{z-index:60}
-        #tabCard{position:relative;z-index:1}
+        #tabCard{position:sticky;top:56px;z-index:45}
         /* Calendar */
         .cal-day{aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12.5px;border-radius:10px;position:relative;cursor:pointer;transition:all .15s;user-select:none;font-weight:500;border:1px solid transparent}
         .cal-day:hover:not(.other-month){background:#f1f5f9}
@@ -174,8 +168,6 @@
         #dataCards{display:none}
         @media (max-width: 640px){
             .stat-number{font-size:1.5rem!important}
-            .tab-btn{padding:10px 10px;font-size:12px}
-            .tab-btn .tab-icon{margin-right:3px}
             .form-grid{grid-template-columns:1fr}
             /* Header: ikon logo tidak terhimpit, judul satu baris */
             header .h-14{height:3.25rem}
@@ -203,11 +195,6 @@
             #filterPanel .filter-btn{min-height:36px;padding:6px 10px}
             #filterPanel .ms-btn{min-height:40px}
             #filterPanel #searchInput{min-height:40px;font-size:16px}
-            .tab-btn{min-height:44px;padding:10px 12px;scroll-snap-align:start}
-            #tabNav{scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-            #tabNav::-webkit-scrollbar{display:none}
-            #tabCard{position:relative}
-            #tabCard.has-more::after{content:'';position:absolute;top:3px;right:0;bottom:0;width:36px;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,0),#fff 80%)}
             .act-btn{width:36px;height:36px;font-size:13px}
             .row-actions{gap:6px}
             .asset-btn{min-height:40px;font-size:13px}
@@ -235,7 +222,7 @@
         .dcard .dc-v{font-size:12px;color:#334155}
         .dcard .dc-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-top:8px}
     </style>
-    <link rel="stylesheet" href="operations.css?v=70">
+    <link rel="stylesheet" href="operations.css?v=71">
 </head>
 <body>
     <!-- Header -->
@@ -282,6 +269,88 @@
     </header>
 
     <main class="max-w-[1400px] mx-auto px-4 lg:px-6 py-5">
+        <!-- Navigasi utama dashboard: kelompokkan halaman agar tidak penuh tab -->
+        <div id="tabCard" class="dashboard-nav-card card mb-4 fade-in">
+            <div class="dashboard-nav-mobile-head">
+                <div class="nav-current">
+                    <span class="nav-current-label">HALAMAN AKTIF</span>
+                    <strong id="currentNavLabel">Ikhtisar</strong>
+                </div>
+                <button type="button" id="navMenuToggle" class="dashboard-nav-toggle" aria-expanded="false" aria-controls="tabNav" onclick="toggleDashboardNav()">
+                    <i class="fas fa-bars nav-toggle-icon" aria-hidden="true"></i>
+                    <span>Menu</span>
+                    <span id="mobileOpenBadge" class="nav-badge nav-badge-alert" aria-label="Jumlah outstanding">0</span>
+                    <i class="fas fa-chevron-down nav-toggle-chevron" aria-hidden="true"></i>
+                </button>
+            </div>
+            <nav id="tabNav" class="dashboard-nav" aria-label="Navigasi utama dashboard">
+                <button type="button" class="nav-link active" data-tab="overview" onclick="switchTab('overview')" aria-current="page">
+                    <i class="fas fa-gauge-high" aria-hidden="true"></i><span class="nav-label">Ikhtisar</span>
+                </button>
+                <div class="nav-group" data-nav-group>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="navOperationalMenu" onclick="toggleNavGroup(this)">
+                        <i class="fas fa-list-check" aria-hidden="true"></i><span>Operasional</span><i class="fas fa-chevron-down nav-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="nav-dropdown" id="navOperationalMenu" hidden>
+                        <button type="button" class="nav-link nav-dropdown-link" data-tab="outstanding" onclick="switchTab('outstanding')">
+                            <i class="fas fa-hourglass-half" aria-hidden="true"></i><span class="nav-label">Outstanding</span><span id="badgeOpen" class="nav-badge">0</span>
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-link" data-tab="performance" onclick="switchTab('performance')">
+                            <i class="fas fa-chart-line" aria-hidden="true"></i><span class="nav-label">Kinerja &amp; Aset</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="nav-group" data-nav-group>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="navAnalysisMenu" onclick="toggleNavGroup(this)">
+                        <i class="fas fa-chart-pie" aria-hidden="true"></i><span>Analisis</span><i class="fas fa-chevron-down nav-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="nav-dropdown" id="navAnalysisMenu" hidden>
+                        <button type="button" class="nav-link nav-dropdown-link" data-tab="damage" onclick="switchTab('damage')">
+                            <i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span class="nav-label">Jenis Kerusakan</span><span class="nav-badge" id="badgeDamage">0</span>
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-link" data-tab="divisi" onclick="switchTab('divisi')">
+                            <i class="fas fa-sitemap" aria-hidden="true"></i><span class="nav-label">Per Divisi</span><span class="nav-badge" id="badgeDivisi">0</span>
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-link" data-tab="severity" onclick="switchTab('severity')">
+                            <i class="fas fa-gauge" aria-hidden="true"></i><span class="nav-label">Tingkat Kerusakan</span><span class="nav-badge" id="badgeSeverity">0</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="nav-group" data-nav-group>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="navAssetsMenu" onclick="toggleNavGroup(this)">
+                        <i class="fas fa-truck-pickup" aria-hidden="true"></i><span>Aset</span><i class="fas fa-chevron-down nav-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="nav-dropdown" id="navAssetsMenu" hidden>
+                        <button type="button" class="nav-link nav-dropdown-link" data-tab="engine" onclick="switchTab('engine')">
+                            <i class="fas fa-oil-can" aria-hidden="true"></i><span class="nav-label">Mesin</span><span class="nav-badge" id="badgeEngine">0</span>
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-link" data-tab="irrigator" onclick="switchTab('irrigator')">
+                            <i class="fas fa-spray-can" aria-hidden="true"></i><span class="nav-label">Irigator</span><span class="nav-badge" id="badgeIrr">0</span>
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-link" data-tab="sumur" onclick="switchTab('sumur')">
+                            <i class="fas fa-water" aria-hidden="true"></i><span class="nav-label">Sumur</span><span class="nav-badge" id="badgeSumur">0</span>
+                        </button>
+                    </div>
+                </div>
+                <button type="button" class="nav-link" data-tab="spareparts" onclick="switchTab('spareparts')">
+                    <i class="fas fa-gears" aria-hidden="true"></i><span class="nav-label">Spareparts</span><span class="nav-badge" id="badgeSpareparts">0</span>
+                </button>
+                <div class="nav-group" data-nav-group>
+                    <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="navReportsMenu" onclick="toggleNavGroup(this)">
+                        <i class="fas fa-folder-open" aria-hidden="true"></i><span>Laporan</span><i class="fas fa-chevron-down nav-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="nav-dropdown" id="navReportsMenu" hidden>
+                        <button type="button" class="nav-link nav-dropdown-link" data-tab="calendar" onclick="switchTab('calendar')">
+                            <i class="fas fa-calendar-alt" aria-hidden="true"></i><span class="nav-label">Kalender</span>
+                        </button>
+                        <button type="button" class="nav-link nav-dropdown-link" data-tab="data" onclick="switchTab('data')">
+                            <i class="fas fa-table-list" aria-hidden="true"></i><span class="nav-label">Data Lengkap</span>
+                        </button>
+                    </div>
+                </div>
+            </nav>
+        </div>
+
         <!-- Global Filter -->
         <div id="filterPanel" class="card p-4 mb-4 fade-in">
             <div class="flex flex-col xl:flex-row xl:items-center gap-3">
@@ -362,45 +431,6 @@
 
         <!-- Peringatan kualitas data spreadsheet -->
         <div id="qualityBanner" class="hidden card p-3 mb-4 border-amber-300 bg-amber-50"></div>
-
-        <!-- Tab Navigation -->
-        <div id="tabCard" class="card mb-4 overflow-hidden fade-in">
-            <select id="mobileTabs" aria-label="Menu dashboard" onchange="switchTab(this.value)"></select>
-            <div class="flex border-b border-slate-200 overflow-x-auto" id="tabNav">
-                <button class="tab-btn active" data-tab="overview" onclick="switchTab('overview')">
-                    <span class="tab-icon"><i class="fas fa-gauge-high"></i></span>Ikhtisar
-                </button>
-                <button class="tab-btn" data-tab="outstanding" onclick="switchTab('outstanding')"><span class="tab-icon"><i class="fas fa-hourglass-half"></i></span>Outstanding<span id="badgeOpen" class="tab-badge">0</span></button>
-                <button class="tab-btn" data-tab="performance" onclick="switchTab('performance')"><span class="tab-icon"><i class="fas fa-chart-line"></i></span>Kinerja & Aset</button>
-                <button class="tab-btn" data-tab="damage" onclick="switchTab('damage')">
-                    <span class="tab-icon"><i class="fas fa-triangle-exclamation"></i></span>Jenis Kerusakan<span class="tab-badge" id="badgeDamage">0</span>
-                </button>
-                <button class="tab-btn" data-tab="divisi" onclick="switchTab('divisi')">
-                    <span class="tab-icon"><i class="fas fa-sitemap"></i></span>Per Divisi<span class="tab-badge" id="badgeDivisi">0</span>
-                </button>
-                <button class="tab-btn" data-tab="engine" onclick="switchTab('engine')">
-                    <span class="tab-icon"><i class="fas fa-oil-can"></i></span>Mesin<span class="tab-badge" id="badgeEngine">0</span>
-                </button>
-                <button class="tab-btn" data-tab="irrigator" onclick="switchTab('irrigator')">
-                    <span class="tab-icon"><i class="fas fa-spray-can"></i></span>Irigator<span class="tab-badge" id="badgeIrr">0</span>
-                </button>
-                <button class="tab-btn" data-tab="sumur" onclick="switchTab('sumur')">
-                    <span class="tab-icon"><i class="fas fa-water"></i></span>Sumur<span class="tab-badge" id="badgeSumur">0</span>
-                </button>
-                <button class="tab-btn" data-tab="severity" onclick="switchTab('severity')">
-                    <span class="tab-icon"><i class="fas fa-gauge"></i></span>Tingkat Kerusakan<span class="tab-badge" id="badgeSeverity">0</span>
-                </button>
-                <button class="tab-btn" data-tab="spareparts" onclick="switchTab('spareparts')">
-                    <span class="tab-icon"><i class="fas fa-gears"></i></span>Spareparts<span class="tab-badge" id="badgeSpareparts">0</span>
-                </button>
-                <button class="tab-btn" data-tab="calendar" onclick="switchTab('calendar')">
-                    <span class="tab-icon"><i class="fas fa-calendar-alt"></i></span>Kalender
-                </button>
-                <button class="tab-btn" data-tab="data" onclick="switchTab('data')">
-                    <span class="tab-icon"><i class="fas fa-table-list"></i></span>Data Lengkap
-                </button>
-            </div>
-        </div>
 
         <!-- ==================== TAB: OVERVIEW ==================== -->
         <div class="tab-pane" id="tab-outstanding"></div>
@@ -1077,9 +1107,9 @@
     </div>
 
     <button hidden id="exitPresentation" onclick="Operations.present()">Keluar presentasi · Esc</button>
-    <script src="ops-metrics.js?v=70"></script>
-    <script src="app.js?v=70"></script>
-    <script src="operations.js?v=70"></script>
+    <script src="ops-metrics.js?v=71"></script>
+    <script src="app.js?v=71"></script>
+    <script src="operations.js?v=71"></script>
     <script>
         // Bersihkan cache HTTP browser lama + service worker lama agar
         // user selalu dapat versi terbaru tanpa perlu Ctrl+Shift+R.
@@ -1090,7 +1120,7 @@
             // Hapus semua CacheStorage bernama lama (v1, v2, v3) sekali saja.
             if ('caches' in window) {
                 caches.keys().then(keys => Promise.all(
-                    keys.filter(k => k.startsWith('pg2-dashboard-') && k !== 'pg2-dashboard-v70').map(k => caches.delete(k))
+                    keys.filter(k => k.startsWith('pg2-dashboard-') && k !== 'pg2-dashboard-v71').map(k => caches.delete(k))
                 )).catch(()=>{});
             }
             if (!('serviceWorker' in navigator)) return;

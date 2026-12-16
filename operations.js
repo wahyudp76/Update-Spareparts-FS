@@ -31,6 +31,7 @@ const Operations = (() => {
     rows = Metrics.prepare(data, today, effectiveTingkat, picOf);
     const count = rows.filter((r) => r.open).length;
     $('badgeOpen').textContent = count;
+    $('mobileOpenBadge').textContent = count;
     mode = '';
     band = '';
     compare = '';

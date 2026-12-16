@@ -1170,14 +1170,88 @@ document.addEventListener('click', (e) => {
     }
 });
 
-// ---------- Tabs ----------
-// Petunjuk visual bahwa bilah tab bisa digeser (gradasi di kanan) — hilang saat sudah di ujung
-function updateTabScrollHint(){
-    const nav=document.getElementById('tabNav'), card=document.getElementById('tabCard'); if(!nav||!card) return;
-    const more = nav.scrollWidth - nav.clientWidth - nav.scrollLeft > 8;
-    card.classList.toggle('has-more', more);
+// ---------- Navigasi dashboard ----------
+function closeDashboardNavigation() {
+    document.querySelectorAll('#tabNav .nav-group').forEach(group => {
+        group.classList.remove('is-open');
+        const toggle = group.querySelector('.nav-group-toggle');
+        const menu = toggle && document.getElementById(toggle.getAttribute('aria-controls'));
+        if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        if (menu) menu.hidden = true;
+    });
+    const card = document.getElementById('tabCard');
+    const toggle = document.getElementById('navMenuToggle');
+    if (card) card.classList.remove('is-open');
+    if (toggle) {
+        toggle.setAttribute('aria-expanded', 'false');
+        const icon = toggle.querySelector('.nav-toggle-icon');
+        if (icon) icon.className = 'fas fa-bars nav-toggle-icon';
+    }
 }
-document.addEventListener('DOMContentLoaded', ()=>{ const nav=document.getElementById('tabNav'); if(nav){ nav.addEventListener('scroll', updateTabScrollHint, {passive:true}); window.addEventListener('resize', updateTabScrollHint); setTimeout(updateTabScrollHint, 300); } });
+
+function toggleDashboardNav() {
+    const card = document.getElementById('tabCard');
+    const toggle = document.getElementById('navMenuToggle');
+    if (!card || !toggle) return;
+    const open = !card.classList.contains('is-open');
+    card.classList.toggle('is-open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    const icon = toggle.querySelector('.nav-toggle-icon');
+    if (icon) icon.className = open ? 'fas fa-xmark nav-toggle-icon' : 'fas fa-bars nav-toggle-icon';
+    if (!open) closeDashboardNavigation();
+}
+
+function toggleNavGroup(toggle) {
+    const group = toggle.closest('.nav-group');
+    if (!group) return;
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    document.querySelectorAll('#tabNav .nav-group').forEach(other => {
+        other.classList.remove('is-open');
+        const otherToggle = other.querySelector('.nav-group-toggle');
+        const menu = otherToggle && document.getElementById(otherToggle.getAttribute('aria-controls'));
+        if (otherToggle) otherToggle.setAttribute('aria-expanded', 'false');
+        if (menu) menu.hidden = true;
+    });
+    if (open) {
+        group.classList.add('is-open');
+        toggle.setAttribute('aria-expanded', 'true');
+        const menu = document.getElementById(toggle.getAttribute('aria-controls'));
+        if (menu) menu.hidden = false;
+    }
+}
+
+function syncDashboardNavigation(tab) {
+    const links = [...document.querySelectorAll('#tabNav [data-tab]')];
+    const active = links.find(link => link.dataset.tab === tab);
+    links.forEach(link => {
+        const selected = link.dataset.tab === tab;
+        link.classList.toggle('active', selected);
+        if (selected) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('#tabNav .nav-group').forEach(group => {
+        group.classList.toggle('is-active', !!group.querySelector(`[data-tab="${tab}"].active`));
+    });
+    const label = active && active.querySelector('.nav-label');
+    const current = document.getElementById('currentNavLabel');
+    if (current && label) current.textContent = label.textContent.trim();
+}
+
+document.addEventListener('click', event => {
+    if (!event.target.closest('#tabCard')) closeDashboardNavigation();
+});
+document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const card = document.getElementById('tabCard');
+    const openGroup = document.querySelector('#tabNav .nav-group.is-open');
+    if (!card || (!card.classList.contains('is-open') && !openGroup)) return;
+    const focusTarget = card.classList.contains('is-open')
+        ? document.getElementById('navMenuToggle')
+        : openGroup.querySelector('.nav-group-toggle');
+    closeDashboardNavigation();
+    if (focusTarget) focusTarget.focus();
+});
+
 // ── Tombol hapus isi (×) untuk kolom pencarian (header, sparepart, lokasi form) ──
 function attachClearButtons(root){
     (root||document).querySelectorAll('input[data-clear]').forEach(inp=>{
@@ -1197,17 +1271,17 @@ function attachClearButtons(root){
 }
 function syncClearButtons(){ document.querySelectorAll('input[data-clear]').forEach(i=>i.__clearSync&&i.__clearSync()); }
 document.addEventListener('DOMContentLoaded', ()=>attachClearButtons());
+
 function switchTab(tab) {
-    if(tab!=='overview' && document.body.classList.contains('op-present')) Operations.present();
+    if (tab !== 'overview' && document.body.classList.contains('op-present')) Operations.present();
     state.tab = tab;
-    document.getElementById('mobileTabs').value=tab;
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    try{ const ab=document.querySelector(`.tab-btn[data-tab="${tab}"]`); if(ab && ab.scrollIntoView) ab.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'}); updateTabScrollHint(); }catch(e){}
-    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-'+tab));
-    // Render konten tab ini bila belum (lazy) + chart yang sekarang visible
-    if(__dirtyTabs.has(tab)) renderTabContent(tab);
+    syncDashboardNavigation(tab);
+    closeDashboardNavigation();
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+    // Render konten yang baru dipilih bila belum + chart yang sekarang terlihat.
+    if (__dirtyTabs.has(tab)) renderTabContent(tab);
     else requestAnimationFrame(() => renderCharts());
-    window.scrollTo({top:0,behavior:'smooth'});
+    window.scrollTo({top: 0, behavior: 'smooth'});
 }
 
 // ---------- Period Filter ----------
@@ -4662,12 +4736,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     });
     const si=document.getElementById('searchInput');
     if(si) si.addEventListener('input', e => onSearchInput(e.target.value));
-    const nav=document.getElementById('mobileTabs');
-    document.querySelectorAll('#tabNav .tab-btn').forEach(btn=>{
-        const label=btn.cloneNode(true);
-        label.querySelectorAll('span').forEach(el=>el.remove());
-        nav.add(new Option(label.textContent.trim(),btn.dataset.tab));
-    });
+    syncDashboardNavigation(state.tab);
     refreshData(false);
     // Sinkronisasi HANYA saat halaman dimuat/reload dan saat tombol Sync (Refresh) ditekan.
     // Auto-refresh berkala, sinkron saat tab kembali aktif, dan saat koneksi pulih DINONAKTIFKAN
