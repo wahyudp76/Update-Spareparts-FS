@@ -1,16 +1,9 @@
 // ======================================================
-// PG2 Irrigation Dashboard - Application
-// Kolom sesuai sheet Response:
-// Timestamp | Tanggal Inspeksi | Lokasi | Divisi |
-// Jenis Engine | Kode Engine | Jenis Irrigator | Kode Irrigator |
-// Jenis Kerusakan | Keterangan Kerusakan |
-// Spareparts Yang Dibutuhkan | Nomor PR / Notifikasi
+// PG2 Irrigation Dashboard - Application (Supabase)
 // ======================================================
-const SHEET_ID = '1TZiQfgiVXmXCLorD1BePuH2wEDnUcy_zWTivQSE3fUk';
-const SHEET_NAME = 'Response';
-const DATA_URL = './data.json';
 const LOCAL_CACHE_KEY = 'pg2_data_cache_v1';
 function useSupabase(){ return !!(window.PG2Adapter && window.PG2Adapter.isSupabaseEnabled()); }
+function canWrite(){ return useSupabase(); }
 
 
 // Pra-hitung field turunan untuk filter cepat (dipanggil sekali per muat data)
@@ -118,10 +111,6 @@ function validateRecord(d){
     // CATATAN: perbedaan kode engine/irrigator/divisi dengan data "unit terpasang" TIDAK lagi dianggap anomali —
     // posisi engine sering berpindah dermaga, sehingga laporan di lokasi X wajar memakai unit yang tercatat di lokasi lain.
     // (Data unit terpasang tetap dipakai untuk isi otomatis di form Tambah Laporan.)
-    // Hasil edit dari web yang (setelah 1 menit) masih berbeda dengan spreadsheet
-    const sm = __syncMismatch[_wkey(d)];
-    if(sm){ if(Date.now()-sm.ts > 15*60*1000 || _sameFields(d, sm.rec)) delete __syncMismatch[_wkey(d)];
-            else issues.push({field:'sync',col:'Sinkron',type:'sync',msg:`Hasil edit dari web (${new Date(sm.ts).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}) berbeda dengan isi spreadsheet saat ini — buka, periksa, lalu simpan ulang.`}); }
     d.__issues = issues;
     return issues;
 }
@@ -209,7 +198,7 @@ function renderNotifPanel(){
     const head=`<div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50">
         <div><div class="text-xs font-bold text-slate-800"><i class="fas fa-bell mr-1 text-slate-500"></i>Anomali data <span class="text-[10px] font-normal text-slate-400">${window.APP_VERSION||''}</span></div>
         <div class="text-[10.5px] text-slate-500">${items.length?`${cnt.error} salah · ${cnt.warn} perlu dicek · ${cnt.info} belum lengkap`:'Tidak ada anomali pada data saat ini'}</div></div>
-        <div class="flex items-center gap-1">${getWriteUrl()&&items.length?`<button onclick="toggleNotifPanel(false);openQualityModal()" class="text-[10.5px] font-semibold px-2 py-1 rounded-md bg-slate-900 text-white">Tabel lengkap</button>`:''}${dmCount?`<button onclick="clearDismissed()" title="Tampilkan lagi ${dmCount} notifikasi yang diabaikan" class="text-[10.5px] px-2 py-1 rounded-md hover:bg-slate-200 text-slate-500">Pulihkan (${dmCount})</button>`:''}</div></div>`;
+        <div class="flex items-center gap-1">${canWrite()&&items.length?`<button onclick="toggleNotifPanel(false);openQualityModal()" class="text-[10.5px] font-semibold px-2 py-1 rounded-md bg-slate-900 text-white">Tabel lengkap</button>`:''}${dmCount?`<button onclick="clearDismissed()" title="Tampilkan lagi ${dmCount} notifikasi yang diabaikan" class="text-[10.5px] px-2 py-1 rounded-md hover:bg-slate-200 text-slate-500">Pulihkan (${dmCount})</button>`:''}</div></div>`;
     if(!items.length){ p.innerHTML=head+`<div class="px-4 py-6 text-center text-xs text-slate-400"><i class="fas fa-circle-check text-emerald-500 text-lg block mb-1"></i>Semua laporan lolos pemeriksaan.</div>`; return; }
     const rows=items.slice(0,60).map(r=>`<div class="px-4 py-2.5 border-b border-slate-100 last:border-0 hover:bg-slate-50">
         <div class="flex items-start justify-between gap-2">
@@ -218,8 +207,8 @@ function renderNotifPanel(){
                 ${r.list.map(x=>`<div class="text-[11px] text-slate-600 mt-0.5 flex items-start gap-1"><span class="px-1 rounded text-[9.5px] font-bold ${lvl[issueLevel(x.i)]} shrink-0 mt-[1px]">${escapeHtml(x.i.col)}</span><span>${escapeHtml(x.i.msg)}</span><button onclick="event.stopPropagation();dismissIssue(${r.ri},${x.ix})" title="Abaikan notifikasi ini" class="ml-auto text-slate-300 hover:text-slate-600 shrink-0"><i class="fas fa-xmark text-[10px]"></i></button></div>`).join('')}
             </div>
             <div class="flex flex-col gap-1 shrink-0">
-                ${getWriteUrl()?`<button onclick="toggleNotifPanel(false);openEditModalRaw(${r.ri})" class="px-2 py-1 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-[10.5px] font-semibold"><i class="fas fa-pen mr-1"></i>Perbaiki</button>`:''}
-                ${getWriteUrl()&&r.list.some(x=>x.i.type==='duplicate')?`<button onclick="toggleNotifPanel(false);openDeleteModalRaw(${r.ri})" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-[10.5px] font-semibold"><i class="fas fa-trash mr-1"></i>Hapus</button>`:''}
+                ${canWrite()?`<button onclick="toggleNotifPanel(false);openEditModalRaw(${r.ri})" class="px-2 py-1 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-[10.5px] font-semibold"><i class="fas fa-pen mr-1"></i>Perbaiki</button>`:''}
+                ${canWrite()&&r.list.some(x=>x.i.type==='duplicate')?`<button onclick="toggleNotifPanel(false);openDeleteModalRaw(${r.ri})" class="px-2 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-[10.5px] font-semibold"><i class="fas fa-trash mr-1"></i>Hapus</button>`:''}
             </div>
         </div></div>`).join('');
     p.innerHTML=head+`<div class="max-h-[70vh] overflow-y-auto">${rows}${items.length>60?`<div class="px-4 py-2 text-[11px] text-slate-400 text-center">+${items.length-60} lainnya — buka "Tabel lengkap"</div>`:''}</div>`;
@@ -269,7 +258,7 @@ function openQualityModal(){
         <td class="py-2 pr-2 font-mono text-slate-500">${d.__row||'—'}</td>
         <td class="py-2 pr-2 whitespace-nowrap">${fmtDateShort(d.timestamp)}<div class="text-[10px] text-sky-700 font-semibold">${escapeHtml(d.lokasi)}</div></td>
         <td class="py-2 pr-2">${d.__issues.map(i=>`<div class="mb-1"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${i.type==='separator'||i.type==='scientific'?'bg-red-100 text-red-700':i.type==='duplicate'?'bg-purple-100 text-purple-700':'bg-amber-100 text-amber-800'}">${escapeHtml(i.col)}</span> <span class="text-slate-700">${escapeHtml(i.msg)}</span>${i.fixed&&i.fixed!==i.raw?` <span class="text-emerald-700 text-[10px]">→ ditampilkan sebagai <b>${escapeHtml(i.fixed)}</b></span>`:''}</div>`).join('')}</td>
-        <td class="py-2 whitespace-nowrap">${getWriteUrl()?`<button onclick="closeModal('typeDetailModal');openEditModalRaw(${d.__ri})" class="act-btn edit" title="Perbaiki lewat web"><i class="fas fa-pen"></i></button>${d.__issues.some(i=>i.type==='duplicate')?` <button onclick="closeModal('typeDetailModal');openDeleteModalRaw(${d.__ri})" class="act-btn del" title="Hapus baris duplikat"><i class="fas fa-trash"></i></button>`:''}`:''}</td>
+        <td class="py-2 whitespace-nowrap">${canWrite()?`<button onclick="closeModal('typeDetailModal');openEditModalRaw(${d.__ri})" class="act-btn edit" title="Perbaiki lewat web"><i class="fas fa-pen"></i></button>${d.__issues.some(i=>i.type==='duplicate')?` <button onclick="closeModal('typeDetailModal');openDeleteModalRaw(${d.__ri})" class="act-btn del" title="Hapus baris duplikat"><i class="fas fa-trash"></i></button>`:''}`:''}</td>
     </tr>`).join('');
     modal.querySelector('.modal').innerHTML = `
         <div class="p-5 text-white" style="background:linear-gradient(135deg,#d97706,#b45309)">
@@ -282,7 +271,7 @@ function openQualityModal(){
         </div>
         <div class="p-5">
             <div class="bg-slate-50 border border-slate-100 rounded-xl p-3 text-xs text-slate-700 mb-4">
-                <b>Cara mencegah:</b> di Google Sheets, blok kolom <i>Nomor PR / Notifikasi</i>, <i>Kode Engine</i>, <i>Kode Irrigator</i> → <b>Format → Number → Plain text</b>, lalu ketik angka tanpa titik/koma. Pasang juga pemeriksa otomatis <code class="bg-white px-1 rounded">scripts/sheet-validator.gs</code> agar sel bermasalah langsung diwarnai merah saat diketik.
+                <b>Tips input:</b> tulis <i>Nomor PR / Notifikasi</i> (8 digit), <i>Kode Engine</i> (4 digit), dan <i>Kode Irrigator</i> (4 digit) sebagai angka tanpa titik/koma atau spasi.
             </div>
             <div class="overflow-x-auto"><table class="w-full text-xs">
                 <thead><tr class="text-[10px] uppercase text-slate-400 border-b border-slate-200"><th class="text-left py-1.5 pr-2">Baris</th><th class="text-left py-1.5 pr-2">Tanggal / Lokasi</th><th class="text-left py-1.5 pr-2">Masalah</th><th class="py-1.5"></th></tr></thead>
@@ -516,7 +505,7 @@ function openSparepartDetail(key){
                     <td class="py-2 pr-2 text-slate-700">${escapeHtml(d.damageType)}<div class="text-[10px] text-slate-400">${escapeHtml((d.keterangan||'').slice(0,80))}</div></td>
                     <td class="py-2 pr-2">${tingkatBadge(effectiveTingkat(d))}</td>
                     <td class="py-2 pr-2">${statusBadge(d)}</td>
-                    <td class="py-2 whitespace-nowrap">${getWriteUrl()?`<button onclick="closeModal('typeDetailModal');openEditModalRaw(${rawIndexOf(d)})" class="act-btn edit" title="Edit"><i class="fas fa-pen"></i></button>`:''}</td>
+                    <td class="py-2 whitespace-nowrap">${canWrite()?`<button onclick="closeModal('typeDetailModal');openEditModalRaw(${rawIndexOf(d)})" class="act-btn edit" title="Edit"><i class="fas fa-pen"></i></button>`:''}</td>
                 </tr>`).join('')}</tbody>
             </table></div>
         </div>`;
@@ -601,28 +590,6 @@ const IRR_COLORS = { 'BTI':'#ec4899','RKD':'#06b6d4','KPP':'#84cc16','SPR':'#636
 const GRID_COLOR='rgba(148,163,184,0.12)';
 const TICK_COLOR='#64748b';
 
-// ---------- CSV Parser ----------
-function parseCSV(text) {
-    const rows = []; let cur = [], field = '', inQ = false;
-    for (let i = 0; i < text.length; i++) {
-        const c = text[i];
-        if (inQ) {
-            if (c === '"') { if (text[i+1] === '"') { field += '"'; i++; } else inQ = false; }
-            else field += c;
-        } else {
-            if (c === '"') inQ = true;
-            else if (c === ',') { cur.push(field); field = ''; }
-            else if (c === '\n' || c === '\r') {
-                if (c === '\r' && text[i+1] === '\n') i++;
-                cur.push(field);
-                if (cur.some(x => x && x.trim() !== '')) rows.push(cur);
-                cur = []; field = '';
-            } else field += c;
-        }
-    }
-    if (field.length || cur.length) { cur.push(field); if (cur.some(x => x && x.trim() !== '')) rows.push(cur); }
-    return rows;
-}
 function parseDate(s) {
     if (!s) return null;
     s = String(s).trim(); if (!s) return null;
@@ -685,68 +652,6 @@ function localIsoDate(d){
     const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
     return `${y}-${m}-${day}`;
 }
-function normalizeFromCSV(rows) {
-    if (!rows.length) return [];
-    const headers = rows[0].map(h => String(h||'').trim());
-    const hi = {ts:-1,tglInsp:-1,lok:-1,div:-1,eT:-1,eC:-1,iT:-1,iC:-1,dT:-1,dN:-1,sp:-1,pr:-1,tk:-1,rp:-1,pic:-1};
-    headers.forEach((name,i) => {
-        const k = String(name).toLowerCase().trim();
-        if (k === 'timestamp') hi.ts = i;
-        else if (k === 'pic' || k.startsWith('pic ') || k.includes('penanggung jawab')) hi.pic = i;
-        else if (k.includes('tanggal inspeksi')) hi.tglInsp = i;
-        else if (k.includes('lokasi')) hi.lok = i;
-        else if (k.includes('divisi')) hi.div = i;
-        else if (k.includes('jenis engine')) hi.eT = i;
-        else if (k.includes('kode engine')) hi.eC = i;
-        else if (k.includes('jenis irrigator')) hi.iT = i;
-        else if (k.includes('kode irrigator')) hi.iC = i;
-        else if (k.includes('tingkat')) hi.tk = i;
-        else if (k.includes('status perbaikan') || k.includes('status')) hi.rp = i;
-        else if (k.includes('jenis kerusakan') || k === 'kerusakan') hi.dT = i;
-        else if (k.includes('keterangan kerusakan') || k.includes('detail')) hi.dN = i;
-        else if (k.includes('sparepart')) hi.sp = i;
-        else if (k.includes('pr') || k.includes('notifikasi')) hi.pr = i;
-    });
-    const out = [];
-    for (let i = 1; i < rows.length; i++) {
-        const r = rows[i];
-        const get = f => hi[f] >= 0 ? String(r[hi[f]]||'').trim() : '';
-        // Tgl inspeksi lebih dulu (yang dipilih user); fallback ke Timestamp submit.
-        // Jangan pernah new Date() — nanti bikin record "hari ini" palsu.
-        const tgl = parseDate(get('tglInsp')) || parseDate(get('ts'));
-        if (!tgl) continue;
-        const lok = get('lok'), et = get('eT'), ec = get('eC'), it = get('iT'), ic = get('iC'), div = get('div');
-        const dt = normDamageType(get('dT')), dn = get('dN'), sp = get('sp'), pr = get('pr');
-        const tingkat = normTingkat(get('tk')), repair = normRepair(get('rp'));
-        const rawTk = get('tk'), rawRp = get('rp'), rawTgl = get('tglInsp');
-        const irrigator = (it && ic && it !== ic) ? `${it} – ${ic}` : (ic || it || '-');
-        const engine = [et,ec].filter(Boolean).join(' – ');
-        const damage = dn ? (dt ? `${dt} — ${dn}` : dn) : (dt || '-');
-        const spNorm = sp ? sp.replace(/[\r\n]+/g,'; ').replace(/\s*;\s*/g,'; ') : '-';
-        const status = deriveStatus(pr, repair);
-        if (!lok && !ic && !dt && spNorm === '-') continue;
-        // Normalisasi timestamp: gunakan komponen TANGGAL dari tgl (hasil parseDate)
-        // tapi jam dari Timestamp asli jika tersedia, untuk sorting yang akurat.
-        // tanggalInspeksi pakai localIsoDate agar tidak off-by-one akibat UTC.
-        const tsDate = parseDate(get('ts'));
-        const outTs = new Date(tgl.getFullYear(), tgl.getMonth(), tgl.getDate(),
-                               tsDate ? tsDate.getHours()   : 12,
-                               tsDate ? tsDate.getMinutes() : 0,
-                               tsDate ? tsDate.getSeconds() : 0);
-        out.push({
-            timestamp: outTs.toISOString(),
-            tanggalInspeksi: localIsoDate(tgl),
-            lokasi: lok || '-', divisi: div || '-',
-            engineType: et || '-', engineCode: ec || '-', engine: engine || '-',
-            irrType: it || '-', irrCode: ic || '-', irrigator,
-            damageType: dt || '-', keterangan: dn || '', damage,
-            sparepart: spNorm, prNumber: pr || null, pic: get('pic') || '-', status, repairStatus: repair || 'Belum', tingkat, unit: lok || '-',
-            __rawTingkat: rawTk, __rawRepair: rawRp, __rawTgl: rawTgl, __rawTs: get('ts'), __rawDamage: get('dT'), __yearFixed: /\/0\d{3}$|\/\d{2}$/.test(rawTgl),
-            __row: i+1 // baris spreadsheet: rows[0]=header (baris 1), rows[1]=baris 2, dst.
-        });
-    }
-    return out.sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp));
-}
 
 function generateDemo() {
     const lok=['104I','144D1','185B','118F','102C','137A','118H','102G','169A','172F'];
@@ -780,21 +685,7 @@ function generateDemo() {
     return data.sort((a,b)=>new Date(b.timestamp)-new Date(a.timestamp));
 }
 
-async function fetchLiveCSV() {
-    const url=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(SHEET_NAME)}&t=${Date.now()}`;
-    try {
-        const ctrl=new AbortController(); const tid=setTimeout(()=>ctrl.abort(),12000);
-        const res=await fetch(url,{signal:ctrl.signal,cache:'no-store'});
-        clearTimeout(tid);
-        if(!res.ok) return null;
-        const txt=await res.text();
-        if(txt.length<50||txt.trim().toLowerCase().startsWith('<!')) return null;
-        return normalizeFromCSV(parseCSV(txt));
-    } catch(e) { return null; }
-}
-
-// Normalisasi record dari data.json (cache GitHub) agar identik dengan hasil
-// normalizeFromCSV (jalur live). Semua derived field dibangun ulang di sini.
+// Normalisasi record dari Supabase / cache lokal. Semua derived field dibangun ulang di sini.
 function normalizeFromJson(json) {
     return json.map((r,i) => {
         const et = r.engineType||'-', ec = r.engineCode||'-';
@@ -833,112 +724,35 @@ function normalizeFromJson(json) {
     }).filter(Boolean).sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp));
 }
 
-async function fetchGithubCache() {
-    try {
-        const ctrl=new AbortController(); const tid=setTimeout(()=>ctrl.abort(),15000);
-        const res=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store',signal:ctrl.signal});
-        clearTimeout(tid);
-        if(!res.ok) return null;
-        const json=await res.json();
-        if(!Array.isArray(json)) return null;
-        return normalizeFromJson(json);
-    } catch(e) { return null; }
-}
-
 // Penjaga race-condition: hanya hasil dari request TERAKHIR yang boleh dirender.
 let __refreshSeq = 0;
 let __refreshInFlight = null;
 
-// ---- Rekonsiliasi tulis-lalu-baca ----
-// Setelah edit/tambah/hapus, Google kadang masih mengirim CSV LAMA selama beberapa
-// detik (cache gviz). Tanpa penjaga ini, perubahan yang baru disimpan tampak
-// "kembali seperti semula" di dashboard. Perubahan lokal dipertahankan sampai
-// data server benar-benar mencerminkannya (maks. 60 detik), lalu sync diulang.
-const PENDING_TTL = 60*1000;
-const __pendingWrites = []; // {kind:'update'|'create'|'delete', ts, row, rec, key}
-const __syncMismatch = {}; // key → {rec, ts}: hasil edit web yang belum sama dengan sheet
+// Helper kunci pencocokan duplikat laporan di sisi form
 const _wkey = d => `${lokKey(d.lokasi)}|${String(d.damageType||'').trim().toLowerCase()}|${d.tanggalInspeksi}`;
 const _ketKey = v => String(v||'').toLowerCase().replace(/\s+/g,' ').trim();
-// Laporan "sama": tanggal + lokasi + jenis + keterangan identik (abaikan spasi/huruf besar)
-const _dupKey = d => `${_wkey(d)}|${_ketKey(d.keterangan)}`;
-const _normF = (f,v) => { v = (v==null||v==='-') ? '' : String(v).trim(); return f==='lokasi' ? lokKey(v) : (f==='keterangan'||f==='sparepart') ? _ketKey(v) : v; };
-const _sameFields = (a,b) => ['lokasi','divisi','damageType','keterangan','sparepart','prNumber','repairStatus','tingkat','engineType','engineCode','irrType','irrCode','tanggalInspeksi','pic']
-    .every(f => _normF(f,a[f]) === _normF(f,b[f]));
-function notePendingWrite(kind, rec, row){
-    __pendingWrites.push({kind, ts:Date.now(), row: (typeof row==='number'?row:rec&&rec.__row), rec, key: rec?_wkey(rec):null});
-}
-function reconcilePendingWrites(data){
-    const now=Date.now(); let unresolved=false;
-    for(let i=__pendingWrites.length-1;i>=0;i--){
-        const pw=__pendingWrites[i];
-        if(now-pw.ts>PENDING_TTL){
-            // Lewat 60 dtk hasil tulis dari web masih belum terlihat sama di spreadsheet → beri tahu
-            if(pw.kind!=='delete' && pw.rec){
-                const srv = data.find(d=>d.__row===pw.row) || data.find(d=>_wkey(d)===pw.key);
-                if(srv && !_sameFields(srv,pw.rec)){
-                    __syncMismatch[pw.key] = {rec:pw.rec, ts:pw.ts}; // ditandai oleh validateRecord sampai cocok / 15 menit
-                    showToast(`Perubahan ${pw.rec.lokasi} · ${pw.rec.damageType} dari web belum sama dengan spreadsheet. Lihat notifikasi.`,'warning');
-                } else if(!srv && pw.kind==='create'){
-                    showToast(`Laporan baru ${pw.rec.lokasi} · ${pw.rec.damageType} belum terlihat di spreadsheet setelah 1 menit — periksa sheet.`,'warning');
-                }
-            }
-            __pendingWrites.splice(i,1); continue;
-        }
-        let resolved=false;
-        if(pw.kind==='update'){
-            const srv = data.find(d=>d.__row===pw.row) || data.find(d=>_wkey(d)===pw.key);
-            if(!srv || _sameFields(srv,pw.rec)) resolved=true;
-            else { const idx=data.indexOf(srv); data[idx]=Object.assign({}, pw.rec, {__row: srv.__row}); }
-        } else if(pw.kind==='create'){
-            if(data.some(d=>_wkey(d)===pw.key) || (pw.row && data.some(d=>d.__row===pw.row && lokKey(d.lokasi)===lokKey(pw.rec.lokasi)))) resolved=true;
-            else data.unshift(pw.rec);
-        } else if(pw.kind==='delete'){
-            const idx = data.findIndex(d=>_wkey(d)===pw.key && (pw.row==null || d.__row===pw.row));
-            if(idx<0) resolved=true; else data.splice(idx,1);
-        }
-        if(resolved) __pendingWrites.splice(i,1); else unresolved=true;
-    }
-    if(unresolved){
-        clearTimeout(reconcilePendingWrites._t);
-        reconcilePendingWrites._t = setTimeout(()=>refreshData(true,{silent:true}), 5000);
-    }
-    return data;
-}
 
 /**
- * Muat data. Urutan sumber (selalu sama, baik saat load pertama, reload,
- * auto-refresh, maupun klik tombol Refresh):
- *   1. Google Sheets langsung (CSV publik) — data paling baru, real-time.
- *   2. data.json hasil sync GitHub Actions — cadangan jika Sheets tidak bisa
- *      diakses (offline / diblokir / sharing berubah).
- *   3. Jika keduanya gagal → PERTAHANKAN data yang sedang tampil (jangan
- *      dikosongkan), tampilkan peringatan.
- * Dulu: load/reload hanya baca data.json (bisa tertinggal berjam-jam karena
- * cron GitHub tidak andal) sementara tombol Refresh baca Sheets → data
- * "maju-mundur" tiap kali reload. Sekarang keduanya konsisten.
+ * Muat data dari Supabase (v_damage_reports, terpaginasi otomatis > 1.000 baris).
+ * Saat klik tombol Sync (opts.syncRefs=true), panggil Edge Function sync-reference-data
+ * terlebih dahulu agar tabel unit terpasang & master lokasi ikut diperbarui.
  */
-// Form Tambah/Edit sedang terbuka? Sinkronisasi LATAR (auto-refresh 5 menit, kembali
-// online/tab aktif, sinkron ulang pasca-tulis) ditunda agar isian user tidak tertimpa /
-// terisi otomatis lagi. Dijalankan setelah modal ditutup. Klik tombol Refresh tetap jalan.
 function isFormModalOpen(){ const em=document.getElementById('editModal'); return !!(em && em.classList.contains('show')); }
 async function refreshData(forceLive=false, opts={}) {
     if (opts.silent && !opts.fromModalClose && isFormModalOpen()) { refreshData._deferred = {forceLive}; return null; }
-    if (__refreshInFlight && !forceLive) return __refreshInFlight; // sudah ada yang jalan
+    if (__refreshInFlight && !forceLive) return __refreshInFlight;
     const seq = ++__refreshSeq;
     const silent = !!opts.silent;
     const icon=document.getElementById('refreshIcon');
     if(icon) icon.classList.add('spin');
     const ls = document.getElementById('loadingState');
     const es = document.getElementById('emptyState');
-    // Loading skeleton hanya saat belum ada data sama sekali (first load).
-    // Saat refresh berikutnya, data lama tetap tampil sampai data baru siap.
     if (isFirstLoad) {
         if(ls) ls.classList.remove('hidden');
         if(es) es.classList.add('hidden');
     }
 
-    // Paint sementara (cache lokal / data.json) sambil menunggu data segar dari Sheets
-    const paintInterim = (recs, label) => {
+    const paintInterim = (recs) => {
         rawData = indexRecords(recs); validateAll(rawData);
         populateMultiSelect('divisiFilter', [...new Set(rawData.map(d=>d.divisi).filter(v=>v&&v!=='-'))].sort(), state.divisi);
         populateMultiSelect('lokasiFilter', [...new Set(rawData.map(d=>d.lokasi).filter(v=>v&&v!=='-'))].sort(), state.lokasi);
@@ -948,124 +762,72 @@ async function refreshData(forceLive=false, opts={}) {
         populateMultiSelect('picFilter', picOptions(), state.pic);
         applyFilters();
         if(ls) ls.classList.add('hidden');
-        const dsEl=document.getElementById('dataSource'); if(dsEl) dsEl.textContent = `${label==='github-cache'?'Cache GitHub':'Cache lokal'} · ${rawData.length} record · memperbarui…`;
+        const dsEl=document.getElementById('dataSource'); if(dsEl) dsEl.textContent = `Cache lokal · ${rawData.length} record · memperbarui…`;
     };
     if (isFirstLoad && !rawData.length) {
         try {
             const c = JSON.parse(localStorage.getItem(LOCAL_CACHE_KEY)||'null');
-            if (c && Array.isArray(c.data) && c.data.length && (Date.now()-c.ts) < 7*86400000) paintInterim(normalizeFromJson(c.data), 'local');
+            if (c && Array.isArray(c.data) && c.data.length && (Date.now()-c.ts) < 7*86400000) paintInterim(normalizeFromJson(c.data));
         } catch(e) {}
     }
-    // Unit terpasang (Supabase / Draft Dashboard) ikut disegarkan pada refresh.
-    const sbMode = useSupabase();
-    if(!sbMode && window.PG2_CONFIG && window.PG2_CONFIG.UNITS_SHEET_ID) loadUnits(true).catch(()=>{});
+
     const run = (async () => {
         let data=null, source='empty', note='';
-        if (sbMode) {
-            if (opts.syncRefs) {
-                const dsEl=document.getElementById('dataSource');
-                if(dsEl) dsEl.textContent = 'Menyinkronkan referensi…';
-                const sr = await window.PG2Adapter.syncReferenceData();
-                if (!silent) {
-                    if (sr && sr.skipped && sr.reason === 'cooldown') {
-                        showToast(`Data database dimuat ulang (sync referensi baru saja dijalankan, tunggu ${sr.cooldown_remaining_s||30} dtk).`, 'info');
-                    } else if (sr && sr.ok) {
-                        const uCnt = sr.results && sr.results.installed_units ? sr.results.installed_units.count : null;
-                        const mCnt = sr.results && sr.results.master_locations ? sr.results.master_locations.count : null;
-                        const detail = (uCnt!=null && mCnt!=null) ? ` (${uCnt} unit · ${mCnt} lokasi)` : '';
-                        showToast(`Sinkronisasi selesai${detail}.`, 'success');
-                    } else if (sr && sr.partial) {
-                        showToast('Sebagian referensi gagal disinkronkan — data lama tetap dipertahankan.', 'warning');
-                    } else if (sr && sr.networkError) {
-                        showToast('Gagal menghubungi sync referensi — memuat data Supabase terakhir.', 'warning');
-                    } else {
-                        showToast((sr && sr.message) ? sr.message : 'Sync referensi gagal — memuat data Supabase terakhir.', 'warning');
-                    }
+        if (opts.syncRefs) {
+            const dsEl=document.getElementById('dataSource');
+            if(dsEl) dsEl.textContent = 'Menyinkronkan referensi…';
+            const sr = await window.PG2Adapter.syncReferenceData();
+            if (!silent) {
+                if (sr && sr.skipped && sr.reason === 'cooldown') {
+                    showToast(`Data database dimuat ulang (sync referensi baru saja dijalankan, tunggu ${sr.cooldown_remaining_s||30} dtk).`, 'info');
+                } else if (sr && sr.ok) {
+                    const uCnt = sr.results && sr.results.installed_units ? sr.results.installed_units.count : null;
+                    const mCnt = sr.results && sr.results.master_locations ? sr.results.master_locations.count : null;
+                    const detail = (uCnt!=null && mCnt!=null) ? ` (${uCnt} unit · ${mCnt} lokasi)` : '';
+                    showToast(`Sinkronisasi selesai${detail}.`, 'success');
+                } else if (sr && sr.partial) {
+                    showToast('Sebagian referensi gagal disinkronkan — data lama tetap dipertahankan.', 'warning');
+                } else if (sr && sr.networkError) {
+                    showToast('Gagal menghubungi sync referensi — memuat data Supabase terakhir.', 'warning');
+                } else {
+                    showToast((sr && sr.message) ? sr.message : 'Sync referensi gagal — memuat data Supabase terakhir.', 'warning');
                 }
-            }
-            loadUnits(true).catch(()=>{});
-            loadMasterLokasi(!!opts.syncRefs).catch(()=>{});
-            if (opts.syncRefs) loadFormOptions().catch(()=>{});
-            try {
-                const rows = await window.PG2Adapter.fetchReports();
-                if (Array.isArray(rows)) {
-                    data = normalizeFromJson(rows);
-                    source = 'supabase';
-                }
-            } catch (e) {
-                console.warn('Supabase fetchReports gagal:', e && e.message ? e.message : e);
-            }
-            if (!data && !rawData.length) {
-                const cached = await fetchGithubCache();
-                if (cached && cached.length) { data = cached; source = 'github-cache'; }
-            }
-        } else {
-            // 1) Live Sheets — pada muat pertama tanpa cache lokal, data.json (GitHub, origin
-            //    sama & cepat) diambil paralel dan dipakai dulu bila Sheets lambat (>1,2 dtk),
-            //    lalu ditimpa hasil live begitu tiba. Layar tidak kosong menunggu Google.
-            const livePromise = fetchLiveCSV();
-            let cachePromise = null;
-            if (isFirstLoad && !rawData.length) {
-                cachePromise = fetchGithubCache();
-                const early = await Promise.race([livePromise.then(()=> 'live'), new Promise(r=>setTimeout(()=>r('slow'),1200))]);
-                if (early === 'slow') {
-                    const quick = await Promise.race([cachePromise, new Promise(r=>setTimeout(()=>r(null),1500))]);
-                    if (quick && quick.length && seq === __refreshSeq && !rawData.length) {
-                        paintInterim(quick, 'github-cache');
-                    }
-                }
-            }
-            data = await livePromise;
-            // Penjaga respons TERPOTONG: gviz kadang mengembalikan CSV sebagian. Jika jumlah baris live
-            // tiba-tiba < 50% dari yang sudah tampil, jangan langsung timpa — coba lagi (maks. 3×),
-            // baru diterima jika konsisten (berarti data memang dihapus massal di sheet).
-            if (data && data.length && rawData.length >= 20 && data.length < rawData.length * 0.5) {
-                refreshData._short = (refreshData._short || 0) + 1;
-                if (refreshData._short <= 3) {
-                    console.warn(`Sheets mengembalikan ${data.length} baris (sebelumnya ${rawData.length}) — dianggap terpotong, coba lagi (${refreshData._short}/3).`);
-                    if (seq !== __refreshSeq) return;
-                    const dsEl=document.getElementById('dataSource'); if(dsEl) dsEl.textContent = `Live (Sheets) · ${rawData.length} record · respons tidak lengkap, mencoba lagi…`;
-                    setTimeout(()=>refreshData(true,{silent:true}), 8000);
-                    return;
-                }
-            } else refreshData._short = 0;
-            if (data && data.length) source='live-sheet';
-            // 2) Cadangan: data.json (cache GitHub)
-            if (!data || !data.length) {
-                const cached = await (cachePromise || fetchGithubCache());
-                if (cached && cached.length) { data = cached; source='github-cache'; }
-                else if (cached && !cached.length && data && !data.length) { data = []; source='empty'; }
             }
         }
-        if (seq !== __refreshSeq) return; // sudah ada request yang lebih baru → abaikan
+        loadUnits(true).catch(()=>{});
+        loadMasterLokasi(!!opts.syncRefs).catch(()=>{});
+        if (opts.syncRefs) loadFormOptions().catch(()=>{});
+        try {
+            const rows = await window.PG2Adapter.fetchReports();
+            if (Array.isArray(rows)) {
+                data = normalizeFromJson(rows);
+                source = 'supabase';
+            }
+        } catch (e) {
+            console.warn('Supabase fetchReports gagal:', e && e.message ? e.message : e);
+        }
+        if (seq !== __refreshSeq) return;
 
         if (!data) {
-            // Keduanya gagal total (mis. offline)
             const urlParams = new URLSearchParams(window.location.search);
             if (urlParams.get('demo') === '1') {
                 data = generateDemo(); source = 'demo';
                 showToast('Mode demo aktif — menampilkan data contoh.','warning');
             } else if (rawData.length) {
-                // Pertahankan data lama, jangan kosongkan tampilan.
                 source = 'stale'; note = 'gagal sinkron, menampilkan data terakhir';
                 if(!silent) showToast('Tidak bisa mengambil data terbaru (periksa koneksi). Menampilkan data terakhir yang berhasil dimuat.','warning');
                 data = rawData;
             } else {
                 data = []; source = 'error';
-                showToast(sbMode
-                    ? 'Gagal memuat data dari Supabase maupun cache GitHub. Periksa koneksi lalu klik Sync.'
-                    : 'Gagal memuat data dari Google Sheets maupun cache GitHub. Periksa koneksi lalu klik Refresh.','error');
+                showToast('Gagal memuat data dari Supabase. Periksa koneksi lalu klik Sync.','error');
             }
         }
 
-        if(source==='live-sheet' || source==='github-cache') data = reconcilePendingWrites(data);
         validateAll(data);
         rawData = indexRecords(data);
         renderQualityBanner();
-        // Modal detail kelompok (jenis kerusakan/divisi/unit) sedang terbuka → segarkan daftarnya dengan objek data baru
         try{ const dm=document.getElementById('dmgDetailModal'); if(dm && dm.classList.contains('show') && openGroupDetail._cfg){ const pg=openGroupDetail._page, lf=openGroupDetail._lf, sc=dm.querySelector('.modal'), st=sc?sc.scrollTop:0; openGroupDetail(openGroupDetail._cfg); openGroupDetail._page=pg||1; openGroupDetail._lf=lf||'all'; renderGroupDetailList(); if(sc) sc.scrollTop=st; } }catch(e){}
-        if (source==='supabase' || source==='live-sheet' || source==='github-cache') {
-            // Simpan di latar (idle) tanpa field turunan agar cache kecil & parse cepat
+        if (source==='supabase') {
             const persist = () => { try {
                 const slim = data.map(d=>{ const o={}; for(const k in d){ if(!k.startsWith('__') || k==='__row' || k==='__rawTs' || k==='__rawDamage') o[k]=d[k]; } return o; });
                 localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({ts:Date.now(), src:source, data:slim}));
@@ -1076,15 +838,13 @@ async function refreshData(forceLive=false, opts={}) {
         if(syncEl && source!=='stale' && source!=='error')
             syncEl.textContent = new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
         const srcLabel = {
-            'supabase':'Live (Supabase)','live-sheet':'Live (Sheets)','github-cache':'Sync GitHub (cadangan)',
-            'demo':'Data Demo','empty':'Tidak ada data','stale':'Offline','error':'Gagal memuat'
+            'supabase':'Live (Supabase)','demo':'Data Demo','empty':'Tidak ada data','stale':'Offline','error':'Gagal memuat'
         }[source];
         const dsEl=document.getElementById('dataSource');
         if(dsEl) dsEl.textContent = `${srcLabel} · ${data.length} record${note?' · '+note:''}`;
         const dot=document.getElementById('dataSourceDot');
         if(dot) dot.className = 'w-2 h-2 rounded-full pulse-dot '+(
-            (source==='supabase'||source==='live-sheet')?'bg-green-500':
-            source==='github-cache'?'bg-sky-500':
+            source==='supabase'?'bg-green-500':
             source==='demo'?'bg-amber-500':
             (source==='stale'||source==='error')?'bg-red-500':'bg-slate-400');
 
@@ -1102,7 +862,6 @@ async function refreshData(forceLive=false, opts={}) {
         state.damage = state.damage.filter(v => rawData.some(d => d.damageType === v));
         state.pic = state.pic.filter(v => picOptions().includes(v));
 
-        // Jangan reset halaman saat auto-refresh diam-diam (user mungkin sedang di halaman 3)
         if (!silent) state.page = 1;
         applyFilters();
         isFirstLoad = false;
@@ -2825,7 +2584,7 @@ function openTypeDetail(kind, type){
     const tkHtml = byTk.length ? byTk.map(([k,v])=>`<button type="button" onclick="openTypeSubDetail('${K}','${T}','tingkat','${q(k)}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-0.5 hover:bg-slate-100 text-left"><span class="w-16 font-medium text-slate-700">${escapeHtml(k)}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${tkCls[k]||'bg-slate-400'}" style="width:${Math.round(v/total*100)}%"></div></div><span class="w-16 text-right font-bold text-slate-700">${v} <span class="font-normal text-slate-400">(${formatShare(v,total)})</span></span></button>`).join('') : '<div class="text-xs text-slate-400 italic">—</div>';
     const picHtml = byPic.length ? byPic.map(([k,v])=>`<button type="button" onclick="openTypeSubDetail('${K}','${T}','pic','${q(k)}')" class="w-full flex items-center gap-2 text-xs rounded-md px-1 py-0.5 hover:bg-slate-100 text-left"><span class="w-24 truncate font-medium text-slate-700">${escapeHtml(k)}</span><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-violet-500" style="width:${Math.round(v/total*100)}%"></div></div><span class="w-8 text-right font-bold text-slate-700">${v}</span></button>`).join('') : '<div class="text-xs text-slate-400 italic">—</div>';
     const monHtml = mons.length ? `<div class="flex items-end gap-1.5 h-20">${mons.map(k=>`<div class="flex-1 flex flex-col items-center justify-end gap-1 h-full"><span class="text-[10px] font-bold text-slate-700">${byMon[k]}</span><div class="w-full rounded-t-md" style="height:${Math.max(6,byMon[k]/monMax*100)}%;background:${color}"></div><span class="text-[9px] text-slate-500 whitespace-nowrap">${fmtMon(k)}</span></div>`).join('')}</div>` : '<div class="text-xs text-slate-400 italic">—</div>';
-    const oldestHtml = oldest.length ? oldest.map(x=>{ const age=daysSince(x.timestamp); const ri=rawIndexOf(x); return `<div class="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-red-100 last:border-0"><div class="min-w-0"><span class="font-semibold text-slate-800">${escapeHtml(x.lokasi)}</span> <span class="text-slate-400">· ${x[cf]&&x[cf]!=='-'?escapeHtml(type+' '+x[cf]):''}</span> <span class="text-slate-600">· ${escapeHtml(x.damageType||'-')}</span>${x.prNumber?` <span class="text-[10px] text-sky-700">PR ${escapeHtml(x.prNumber)}</span>`:''}</div><div class="flex items-center gap-1.5 flex-shrink-0"><span class="font-bold ${age>30?'text-red-700':age>14?'text-amber-700':'text-slate-700'}">${age} hari</span>${getWriteUrl()&&ri>=0?`<button type="button" onclick="closeModal('typeDetailModal');openEditModalRaw(${ri})" class="act-btn edit" title="Edit"><i class="fas fa-pen"></i></button>`:''}</div></div>`; }).join('') : '<div class="text-xs text-emerald-700"><i class="fas fa-circle-check mr-1"></i>Semua laporan sudah ditangani</div>';
+    const oldestHtml = oldest.length ? oldest.map(x=>{ const age=daysSince(x.timestamp); const ri=rawIndexOf(x); return `<div class="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-red-100 last:border-0"><div class="min-w-0"><span class="font-semibold text-slate-800">${escapeHtml(x.lokasi)}</span> <span class="text-slate-400">· ${x[cf]&&x[cf]!=='-'?escapeHtml(type+' '+x[cf]):''}</span> <span class="text-slate-600">· ${escapeHtml(x.damageType||'-')}</span>${x.prNumber?` <span class="text-[10px] text-sky-700">PR ${escapeHtml(x.prNumber)}</span>`:''}</div><div class="flex items-center gap-1.5 flex-shrink-0"><span class="font-bold ${age>30?'text-red-700':age>14?'text-amber-700':'text-slate-700'}">${age} hari</span>${canWrite()&&ri>=0?`<button type="button" onclick="closeModal('typeDetailModal');openEditModalRaw(${ri})" class="act-btn edit" title="Edit"><i class="fas fa-pen"></i></button>`:''}</div></div>`; }).join('') : '<div class="text-xs text-emerald-700"><i class="fas fa-circle-check mr-1"></i>Semua laporan sudah ditangani</div>';
 
     modal.querySelector('.modal').innerHTML = `
         <div class="p-5 text-white" style="background:linear-gradient(135deg,${color},${shade(color,-25)})">
@@ -2929,7 +2688,7 @@ function renderSumurTab(){
         <div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><span class="font-semibold text-slate-800"><i class="fas fa-location-dot text-red-400 text-[9px] mr-1"></i>${escapeHtml(d.lokasi)}</span><span class="text-slate-400">· ${escapeHtml(d.divisi)}</span>${tingkatBadge(effectiveTingkat(d))}${d.prNumber?`<span class="text-[10px] text-sky-700 font-semibold">PR ${escapeHtml(d.prNumber)}</span>`:'<span class="text-[10px] text-slate-400">belum ada PR</span>'}</div>
         <div class="text-slate-700 mt-0.5"><b>${escapeHtml(d.damageType||'-')}</b>${d.keterangan?` — ${escapeHtml(d.keterangan)}`:''}</div>
         ${d.sparepart&&d.sparepart!=='-'?`<div class="text-[10.5px] text-amber-700 mt-0.5"><i class="fas fa-cog text-[8px] mr-1"></i>${escapeHtml(d.sparepart)}</div>`:''}</div>
-        <div class="flex items-center gap-2 flex-shrink-0"><div class="text-right"><div class="font-bold ${age>30?'text-red-700':age>14?'text-amber-700':'text-slate-700'}">${age} hari</div><div class="text-[10px] text-slate-400">${fmtDateShort(d.timestamp)} · ${escapeHtml(picOf(d))}</div></div>${getWriteUrl()&&ri>=0?`<button type="button" onclick="openEditModalRaw(${ri})" class="act-btn edit" title="Edit"><i class="fas fa-pen"></i></button>`:''}</div></div>`; }).join('')}</div>${pend.length>12?`<div class="text-[11px] text-slate-500 mt-2">Menampilkan 12 terlama dari ${pend.length} — klik "Semua laporan sumur" untuk daftar lengkap.</div>`:''}`
+        <div class="flex items-center gap-2 flex-shrink-0"><div class="text-right"><div class="font-bold ${age>30?'text-red-700':age>14?'text-amber-700':'text-slate-700'}">${age} hari</div><div class="text-[10px] text-slate-400">${fmtDateShort(d.timestamp)} · ${escapeHtml(picOf(d))}</div></div>${canWrite()&&ri>=0?`<button type="button" onclick="openEditModalRaw(${ri})" class="act-btn edit" title="Edit"><i class="fas fa-pen"></i></button>`:''}</div></div>`; }).join('')}</div>${pend.length>12?`<div class="text-[11px] text-slate-500 mt-2">Menampilkan 12 terlama dari ${pend.length} — klik "Semua laporan sumur" untuk daftar lengkap.</div>`:''}`
         : '<div class="text-center py-8 text-sm text-emerald-700"><i class="fas fa-circle-check text-3xl mb-2 block text-emerald-300"></i>Semua laporan sumur sudah ditangani ✓</div>');
     renderSumurCharts();
 }
@@ -3241,7 +3000,7 @@ function renderCalDayDetail(){
     box.innerHTML=sum+items.map(d=>{
         const badge = statusBadge(d);
         const ri = rawIndexOf(d);
-        const editBtn = getWriteUrl() && ri>=0 ? `<button type="button" onclick="openEditModalRaw(${ri})" class="act-btn edit flex-shrink-0" title="Edit laporan ini"><i class="fas fa-pen"></i></button>` : '';
+        const editBtn = canWrite() && ri>=0 ? `<button type="button" onclick="openEditModalRaw(${ri})" class="act-btn edit flex-shrink-0" title="Edit laporan ini"><i class="fas fa-pen"></i></button>` : '';
         return `<div class="border border-slate-200 rounded-lg p-3 hover:bg-slate-50 transition">
             <div class="flex items-start justify-between gap-2 mb-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
@@ -3618,54 +3377,8 @@ function showToast(msg,type='info'){
 }
 
 // ======================================================
-// WRITE ENDPOINT (Edit/Delete via Apps Script proxy)
+// MODALS
 // ======================================================
-const WRITE_ENDPOINT_KEY = 'pg2_write_url';
-const DISMISS_KEY = 'pg2_dismissSetup';
-function getGlobalWriteUrl(){
-    return (window.PG2_CONFIG && window.PG2_CONFIG.WRITE_URL) ? String(window.PG2_CONFIG.WRITE_URL).trim() : '';
-}
-function getUserWriteUrl(){ return localStorage.getItem(WRITE_ENDPOINT_KEY) || ''; }
-function setUserWriteUrl(u){
-    if(u) localStorage.setItem(WRITE_ENDPOINT_KEY, u.trim());
-    else localStorage.removeItem(WRITE_ENDPOINT_KEY);
-}
-function getWriteUrl(){
-    // User override (per-device) lebih diutamakan; kalau tidak ada, pakai global dari config.js
-    return getUserWriteUrl() || getGlobalWriteUrl();
-}
-
-function initWriteSetup(){
-    const banner = document.getElementById('writeSetupBanner');
-    const settingsBtn = document.getElementById('settingsBtn');
-    if(!banner) return;
-    if(useSupabase()){
-        banner.classList.add('hidden');
-        if(settingsBtn) settingsBtn.classList.add('hidden');
-        return;
-    }
-    const globalUrl = getGlobalWriteUrl();
-    const userUrl = getUserWriteUrl();
-    const dismissed = localStorage.getItem(DISMISS_KEY) === '1';
-    // Tampilkan tombol gear di header jika fitur sudah/sedang bisa diset
-    if(settingsBtn){
-        // Tampilkan selalu jika global URL diset (supaya user bisa override per-device) atau jika belum pernah dismiss
-        if(globalUrl || !dismissed) settingsBtn.classList.remove('hidden');
-        if(globalUrl){
-            settingsBtn.title = (userUrl?'Endpoint per-device':'Endpoint global aktif')+' · klik untuk ubah';
-        }
-    }
-    if(globalUrl){
-        banner.classList.add('hidden');
-        return;
-    }
-    if(userUrl || dismissed){
-        banner.classList.add('hidden');
-        return;
-    }
-    banner.classList.remove('hidden');
-}
-
 function openModal(id){ document.getElementById(id).classList.add('show'); }
 function closeModal(id){
     document.getElementById(id).classList.remove('show');
@@ -3697,84 +3410,15 @@ document.addEventListener('keydown',(e)=>{
     }
 });
 
-function openSetupModal(){
-    const urlInput = document.getElementById('setupUrl');
-    urlInput.value = getUserWriteUrl() || getGlobalWriteUrl();
-    document.getElementById('setupTestResult').innerHTML='';
-    // Update isi keterangan modal
-    const globalUrl = getGlobalWriteUrl();
-    const infoBox = document.getElementById('setupInfoText');
-    if(infoBox){
-        if(globalUrl){
-            infoBox.innerHTML = '<div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 mb-4 text-xs text-emerald-900"><p class="font-bold mb-1"><i class="fas fa-circle-check mr-1"></i>Endpoint global sudah diaktifkan oleh admin.</p><p class="mb-2">Edit &amp; hapus sudah aktif untuk SEMUA pengguna di semua perangkat. Anda bisa mengosongkan URL di bawah hanya untuk menonaktifkan di perangkat ini saja.</p><p class="font-mono text-[10px] bg-white px-2 py-1 rounded border break-all" id="setupGlobalUrlDisplay">'+escapeHtml(globalUrl)+'</p></div>';
-        } else {
-            infoBox.innerHTML = '<div class="bg-sky-50 border border-sky-100 rounded-lg p-3 mb-4 text-xs text-sky-900"><p class="font-bold mb-1"><i class="fas fa-info-circle mr-1"></i>Opsi konfigurasi</p><ol class="list-decimal list-inside space-y-0.5 text-sky-800"><li><b>(Direkomendasikan)</b> Edit file <code class="bg-white px-1 rounded">config.js</code> di repo, isi <code>WRITE_URL</code> lalu push — berlaku untuk SEMUA user/device otomatis.</li><li>Atau paste URL Web App di bawah untuk mengaktifkan hanya di perangkat/browser ini.</li></ol><p class="mt-2">Lihat <code class="bg-white px-1 rounded">SETUP-EDIT.md</code> untuk panduan lengkap.</p></div>';
-        }
-    }
-    openModal('setupModal');
-}
-async function testWriteEndpoint(){
-    const url=document.getElementById('setupUrl').value.trim();
-    const res=document.getElementById('setupTestResult');
-    if(!url){ res.innerHTML='<span class="text-red-600">URL belum diisi</span>'; return; }
-    res.innerHTML='<span class="text-slate-500"><i class="fas fa-spinner spin mr-1"></i>Testing…</span>';
-    try{
-        const r = await fetch(url+'?action=check', {method:'GET', redirect:'follow'});
-        const t = (await r.text()).trim();
-        if(/^<!doctype|^<html/i.test(t)){
-            res.innerHTML='<span class="text-red-600">Apps Script tidak bisa mengakses spreadsheet (belum diotorisasi / versi lama). Jalankan fungsi <b>authorize</b> di editor Apps Script lalu deploy sebagai <b>New version</b>.</span>';
-        } else if(r.ok && /^ok:/i.test(t)){
-            res.innerHTML='<span class="text-emerald-600 font-semibold"><i class="fas fa-circle-check mr-1"></i>Koneksi & akses spreadsheet OK ('+escapeHtml(t.slice(0,80))+'). Klik Simpan.</span>';
-        } else if(r.ok && t==='pong'){
-            res.innerHTML='<span class="text-amber-600">Endpoint hidup tapi memakai kode proxy versi LAMA. Update kode dari scripts/write-proxy.gs lalu deploy New version.</span>';
-        } else {
-            res.innerHTML=`<span class="text-red-600">Respons tidak valid (${r.status}). Pastikan deploy sebagai "Anyone, even anonymous".</span>`;
-        }
-    }catch(e){
-        res.innerHTML=`<span class="text-red-600">Gagal konek: ${e.message}. Coba cek URL / deploy ulang.</span>`;
-    }
-}
-function saveSetup(){
-    const url=document.getElementById('setupUrl').value.trim();
-    if(url && !/^https:\/\/script\.google\.com\//.test(url)){
-        document.getElementById('setupTestResult').innerHTML='<span class="text-red-600">URL harus mulai dengan https://script.google.com/</span>';
-        return;
-    }
-    // Jika url == global URL (atau kosong padahal ada global) → hapus override per-user
-    if(url === getGlobalWriteUrl()) setUserWriteUrl('');
-    else setUserWriteUrl(url);
-    closeModal('setupModal');
-    document.getElementById('writeSetupBanner').classList.add('hidden');
-    if(getWriteUrl()) showToast(url ? 'Endpoint tersimpan. Edit/hapus sekarang aktif di perangkat ini.' : 'Kembali ke endpoint global.','success');
-    else showToast('Endpoint dihapus. Fitur edit/hapus dinonaktifkan di perangkat ini.','warning');
-}
-
-function requireWriteEndpoint(){
-    if(useSupabase()) return true;
-    if(getWriteUrl()) return true;
-    showToast('Belum ada endpoint write. Silakan konfigurasi lewat Setup.','warning');
-    openSetupModal();
-    return false;
-}
-
 function setEditMode(mode){
     document.getElementById('editMode').value = mode;
     const isCreate = mode==='create';
-    const sbMode = useSupabase();
     document.getElementById('editModalTitle').textContent = isCreate ? 'Tambah Laporan Baru' : 'Edit Laporan';
     document.getElementById('editModalIcon').className = isCreate ? 'fas fa-plus-circle text-emerald-600 mr-2' : 'fas fa-pen-to-square text-sky-600 mr-2';
     const hint = document.getElementById('createHint');
-    if(hint){
-        hint.classList.toggle('hidden', !isCreate);
-        if(isCreate && sbMode){
-            hint.innerHTML = '<i class="fas fa-circle-info text-emerald-600 mr-1"></i>Laporan akan disimpan ke database <b>Supabase</b>. Kolom bertanda <span class="text-red-500">*</span> wajib. Angka (kode, nomor PR) ditulis <b>tanpa titik/koma</b>.';
-        } else if(isCreate){
-            hint.innerHTML = '<i class="fas fa-circle-info text-emerald-600 mr-1"></i>Laporan akan ditambahkan sebagai baris baru di sheet <b>Response</b>. Kolom bertanda <span class="text-red-500">*</span> wajib — sama dengan Google Form. Angka (kode, nomor PR) ditulis <b>tanpa titik/koma</b>.';
-        }
-    }
+    if(hint) hint.classList.toggle('hidden', !isCreate);
     const btn = document.getElementById('editSaveBtn');
-    const target = sbMode ? 'Database' : 'Spreadsheet';
-    btn.innerHTML = isCreate ? `<i class="fas fa-paper-plane mr-1"></i>Simpan ke ${target}` : `<i class="fas fa-save mr-1"></i>Simpan ke ${target}`;
+    btn.innerHTML = isCreate ? '<i class="fas fa-paper-plane mr-1"></i>Simpan ke Database' : '<i class="fas fa-save mr-1"></i>Simpan ke Database';
     btn.className = 'px-4 py-2 rounded-lg text-xs font-semibold text-white ' + (isCreate ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-sky-600 hover:bg-sky-700');
 }
 
@@ -3791,50 +3435,12 @@ const lokKey = v => String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 // lokasi bernama → spasi tunggal, tiap kata diawali huruf besar, token berangka tetap kapital (Bengkel PG2).
 const lokCanon = v => { v=String(v||'').replace(/\s+/g,' ').trim(); if(!v) return ''; if(/^\d/.test(v)) return lokKey(v);
     return v.split(' ').map(w=>/\d/.test(w)?w.toUpperCase():w.charAt(0).toUpperCase()+w.slice(1).toLowerCase()).join(' '); };
-function splitUnitCode(code){ // "SPC0195" → {type:'SPC', code:'0195'}; "0195" → {type:'', code:'0195'}
-    const m = String(code||'').trim().toUpperCase().match(/^([A-Z]*)\s*-?\s*(\d+)$/);
-    if(!m) return {type:'', code:''};
-    return { type:m[1], code:m[2].padStart(4,'0').slice(-4) };
-}
-function parseUnitsCSV(text){
-    const rows = parseCSV(text); if(!rows || rows.length<2) return null;
-    const head = rows[0].map(h=>String(h||'').trim().toLowerCase());
-    const ci = name => head.findIndex(h=>h===name) >= 0 ? head.findIndex(h=>h===name) : head.findIndex(h=>h.startsWith(name));
-    const iLok=ci('lokasi'), iBkl=ci('bengkel'), iJE=ci('jenis engine'), iKE=ci('kode engine'), iKI=ci('kode irigator')>=0?ci('kode irigator'):ci('kode irrigator');
-    const iWil=ci('wil'), iPow=ci('power'), iAir=ci('sumber air'), iKA=ci('kode air'), iTgl=ci('tanggal'), iNo=ci('no'), iTerp=ci('terpasang'), iKet=ci('keterangan');
-    if(iLok<0) return null;
-    const map = {};
-    rows.slice(1).forEach(r=>{
-        const lok = String(r[iLok]||'').trim(); if(!lok) return;
-        if(iTerp>=0 && r[iTerp] && !/terpasang/i.test(r[iTerp])) return; // hanya unit yang masih terpasang
-        const eng = splitUnitCode(r[iKE]); const irr = splitUnitCode(r[iKI]);
-        const u = {
-            lokasi: lok, divisi: String(r[iBkl]||'').trim().toUpperCase(),
-            engineType: (String(r[iJE]||'').trim().toUpperCase() || eng.type), engineCode: eng.code,
-            irrType: irr.type, irrCode: irr.code,
-            wil: iWil>=0?String(r[iWil]||'').trim():'', power: iPow>=0?String(r[iPow]||'').trim():'',
-            sumberAir: iAir>=0?String(r[iAir]||'').trim():'', kodeAir: iKA>=0?String(r[iKA]||'').trim():'',
-            keterangan: iKet>=0?String(r[iKet]||'').trim():'',
-            tanggal: iTgl>=0?(parseDate(r[iTgl])||null):null, no: iNo>=0?(parseInt(r[iNo])||0):0
-        };
-        const k = lokKey(lok); const prev = map[k];
-        // Lokasi yang tercatat >1× → ambil catatan terbaru (tanggal, lalu nomor urut)
-        // Lokasi yang tercatat >1× → ambil catatan terbaru: tanggal terbaru; bila tanggal sama/kosong,
-        // baris paling ATAS (No terkecil) — sheet unit terpasang diurutkan dari yang terbaru.
-        const tu=u.tanggal?u.tanggal.getTime():0, tp=prev&&prev.tanggal?prev.tanggal.getTime():0;
-        if(!prev || tu>tp || (tu===tp && (u.no||1e9) < (prev.no||1e9))) map[k]=u;
-    });
-    return map;
-}
 // ── Master Lokasi (sheet "Master lokasi" di Draft Dashboard): lokasi → wilayah (AW08…AW15) ──
 // Dipakai sebagai acuan DIVISI bila lokasi belum ada di Unit Terpasang.
 let masterLokasi = null; let __masterPromise = null;
 const MASTER_CACHE_KEY = 'pg2_master_lokasi_v1';
 const WIL_DIVISI = {AW08:'PG2',AW09:'PG2',AW11:'FM4',AW12:'FM4',AW14:'OP2',AW15:'OP2'}; // AW10/AW13 = perbatasan → pakai blok
 async function loadMasterLokasi(force=false){
-    const cfg=window.PG2_CONFIG||{};
-    const sbMode = useSupabase();
-    if(!sbMode && (!cfg.UNITS_SHEET_ID || !cfg.MASTER_LOKASI_GID)) return null;
     if(masterLokasi && !force) return masterLokasi;
     if(__masterPromise) return __masterPromise;
     if(!force){
@@ -3842,21 +3448,7 @@ async function loadMasterLokasi(force=false){
     }
     __masterPromise=(async()=>{
         try{
-            let map=null;
-            if(sbMode){
-                map = await window.PG2Adapter.fetchMasterLocations();
-            } else {
-                const url=`https://docs.google.com/spreadsheets/d/${cfg.UNITS_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${encodeURIComponent(cfg.MASTER_LOKASI_GID)}&t=${Date.now()}`;
-                const ctrl=new AbortController(); const tid=setTimeout(()=>ctrl.abort(),12000);
-                const res=await fetch(url,{signal:ctrl.signal,cache:'no-store'}); clearTimeout(tid);
-                if(!res.ok) throw new Error('HTTP '+res.status);
-                const rows=parseCSV(await res.text()); if(!rows.length) throw new Error('kosong');
-                const hdr=rows[0].map(h=>String(h||'').trim().toLowerCase());
-                const iW=hdr.findIndex(h=>/plantation|wil/.test(h)), iL=hdr.findIndex(h=>h==='lokasi');
-                if(iW<0||iL<0) throw new Error('kolom tidak dikenal');
-                map={};
-                for(let i=1;i<rows.length;i++){ const l=lokKey(rows[i][iL]||''), w=String(rows[i][iW]||'').trim().toUpperCase(); if(l && w) map[l]=w; }
-            }
+            const map = await window.PG2Adapter.fetchMasterLocations();
             if(!map || !Object.keys(map).length) throw new Error('kosong');
             masterLokasi=map; try{ localStorage.setItem(MASTER_CACHE_KEY, JSON.stringify({ts:Date.now(),map})); }catch(e){}
         }catch(e){ console.warn('Master lokasi: gagal memuat —', e.message); }
@@ -3881,37 +3473,23 @@ function guessDivisi(lok){
     return null;
 }
 async function loadUnits(force=false){
-    const cfg = window.PG2_CONFIG||{};
-    const sbMode = useSupabase();
-    if(!sbMode && !cfg.UNITS_SHEET_ID) return null;
     if(unitsByLokasi && !force) return unitsByLokasi;
-    if(__unitsPromise) return __unitsPromise; // sudah ada permintaan berjalan → pakai itu
-    // 1) cache lokal (instan), 2) segarkan di latar belakang
+    if(__unitsPromise) return __unitsPromise;
     if(!unitsByLokasi){
         try{ const c=JSON.parse(localStorage.getItem(UNITS_CACHE_KEY)||'null');
             if(c && c.map && Object.keys(c.map).length){ unitsByLokasi=c.map; Object.values(unitsByLokasi).forEach(u=>{ if(u.tanggal) u.tanggal=parseDate(u.tanggal)||new Date(u.tanggal); }); unitsMeta={loadedAt:c.ts,count:Object.keys(c.map).length,source:'cache'}; }
         }catch(e){}
     }
-    const fresh = (Date.now()-unitsMeta.loadedAt) < 6*3600*1000; // segar < 6 jam
+    const fresh = (Date.now()-unitsMeta.loadedAt) < 6*3600*1000;
     if(unitsByLokasi && fresh && !force) return unitsByLokasi;
     loadMasterLokasi().catch(()=>{});
     __unitsPromise = (async()=>{
         try{
-            let map=null;
-            if(sbMode){
-                map = await window.PG2Adapter.fetchInstalledUnits();
-                if(map) Object.values(map).forEach(u=>{ if(u.tanggal) u.tanggal=parseDate(u.tanggal)||null; });
-            } else {
-                const url=`https://docs.google.com/spreadsheets/d/${cfg.UNITS_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${encodeURIComponent(cfg.UNITS_SHEET_GID||'0')}&t=${Date.now()}`;
-                const ctrl=new AbortController(); const tid=setTimeout(()=>ctrl.abort(),12000);
-                const res=await fetch(url,{signal:ctrl.signal,cache:'no-store'}); clearTimeout(tid);
-                if(!res.ok) throw new Error('HTTP '+res.status);
-                const txt=await res.text(); if(txt.length<30 || /^<!doctype|^<html/i.test(txt.trim())) throw new Error('bukan CSV');
-                map=parseUnitsCSV(txt);
-            }
+            const map = await window.PG2Adapter.fetchInstalledUnits();
+            if(map) Object.values(map).forEach(u=>{ if(u.tanggal) u.tanggal=parseDate(u.tanggal)||null; });
             if(!map || !Object.keys(map).length) throw new Error('kosong');
-            unitsByLokasi=map; unitsMeta={loadedAt:Date.now(),count:Object.keys(map).length,source:sbMode?'supabase':'live',error:null};
-            if(rawData && rawData.length){ validateAll(rawData); renderQualityBanner(); } // isu "unit terpasang" butuh data unit
+            unitsByLokasi=map; unitsMeta={loadedAt:Date.now(),count:Object.keys(map).length,source:'supabase',error:null};
+            if(rawData && rawData.length){ validateAll(rawData); renderQualityBanner(); }
             try{ localStorage.setItem(UNITS_CACHE_KEY, JSON.stringify({ts:Date.now(), map})); }catch(e){}
             fillDatalists();
             const em=document.getElementById('editModal'); if(em && em.classList.contains('show')) renderLokasiInfo(document.getElementById('f_lokasi').value, true, {noFill:true});
@@ -4102,8 +3680,7 @@ document.addEventListener('click', e=>{ const box=document.getElementById('unitS
 
 // Pilihan dropdown — SAMA PERSIS dengan Google Form "Update Service / Maintenance FS PG2".
 // Daftar bawaan di bawah ini adalah cadangan; saat dimuat, dashboard menimpanya dengan
-// form-options.json yang diperbarui otomatis oleh GitHub Actions dari Google Form
-// (scripts/fetch-form-options.js), jadi perubahan pilihan di form ikut tanpa ubah kode.
+// Diperbarui otomatis dari tabel form_options di Supabase saat loadFormOptions().
 const FORM_OPTIONS = {
     divisi:     ['PG2','FM4','OP2'],
     engineType: ['SPC','DEC','DED','DEM','SPE'],
@@ -4218,20 +3795,13 @@ function setAsset(asset, opts={}){
 // Isi <select> dari daftar form; nilai lama yang tidak ada di daftar (data historis) tetap
 // ditampilkan sebagai opsi agar edit tidak diam-diam mengubah data.
 async function loadFormOptions(){
-    let j = null;
-    if(useSupabase()){
-        try{ j = await window.PG2Adapter.fetchFormOptions(); }catch(e){ j = null; }
-    }
-    if(!j){
-        try{
-            const r = await fetch('form-options.json?t='+Math.floor(Date.now()/600000), {cache:'no-cache'});
-            if(r.ok) j = await r.json();
-        }catch(e){}
-    }
-    if(!j || !j.options) return;
-    Object.entries(j.options).forEach(([k,v])=>{ if(Array.isArray(v) && v.length && FORM_OPTIONS[k]) FORM_OPTIONS[k]=v; });
-    window.__formOptionsAt = j.fetchedAt;
-    if(rawData && rawData.length){ validateAll(rawData); renderQualityBanner(); }
+    try{
+        const j = await window.PG2Adapter.fetchFormOptions();
+        if(!j || !j.options) return;
+        Object.entries(j.options).forEach(([k,v])=>{ if(Array.isArray(v) && v.length && FORM_OPTIONS[k]) FORM_OPTIONS[k]=v; });
+        window.__formOptionsAt = j.fetchedAt;
+        if(rawData && rawData.length){ validateAll(rawData); renderQualityBanner(); }
+    }catch(e){ console.warn('Form options: gagal memuat —', e.message); }
 }
 function fillSelect(id, options, current, emptyLabel){
     const el=document.getElementById(id); if(!el) return;
@@ -4291,11 +3861,10 @@ function openCreateModal(){
     renderLokasiInfo._filledFor = null;
     { const bx=document.getElementById('unitSearchResults'); if(bx){ bx.classList.add('hidden'); bx.innerHTML=''; } }
     setTimeout(syncClearButtons,0);
-    if(!requireWriteEndpoint()) return;
+    if(!canWrite()){ showToast('Konfigurasi Supabase belum lengkap.','error'); return; }
     fillDatalists();
     setEditMode('create');
     document.getElementById('editRowIdx').value = '';
-    document.getElementById('editSheetRow').value = '';
     document.getElementById('editRowLabel').textContent = '';
     const now=new Date(); const pad=n=>String(n).padStart(2,'0');
     document.getElementById('f_tanggal').value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
@@ -4322,15 +3891,14 @@ async function submitCreate(){
     if(!g('f_damageType')) errs.unshift('Jenis Kerusakan wajib diisi.');
     if(!g('f_asset')) errs.unshift('Pilih dulu <b>Yang Rusak</b> (Engine / Irrigator / Sumur).');
     if(!g('f_tanggal')) errs.unshift('Tanggal Inspeksi wajib diisi.');
-    if(!g('f_keterangan')) errs.push('Keterangan Kerusakan wajib diisi (sesuai Google Form).');
+    if(!g('f_keterangan')) errs.push('Keterangan Kerusakan wajib diisi.');
     if(!g('f_tingkat')) errs.push('Tingkat Kerusakan wajib dipilih (Ringan/Sedang/Berat).');
-    if(!g('f_pic')) errs.push('PIC wajib dipilih (sesuai Google Form).');
+    if(!g('f_pic')) errs.push('PIC wajib dipilih.');
     if(!errs.length) errs.push(...validateUnitFields());
     revealUnitErrors();
     if(errs.length){ msg.innerHTML=`<span class="text-red-600"><i class="fas fa-triangle-exclamation mr-1"></i>${/<b>/.test(errs[0])?errs[0]:escapeHtml(errs[0])}</span>`; return; }
-    if(window.__writeBusy){ return; } // cegah klik ganda / Enter dua kali
+    if(window.__writeBusy){ return; }
     const payload={
-        action:'create',
         tanggalInspeksi:g('f_tanggal'), lokasi:lokCanon(g('f_lokasi')), divisi:g('f_divisi'),
         repairStatus:g('f_repair'), tingkat:g('f_tingkat'),
         engineType:g('f_engineType')||'-', engineCode:g('f_engineCode')||'-',
@@ -4339,12 +3907,11 @@ async function submitCreate(){
         sparepart:g('f_sparepart')||'-', prNumber:g('f_prNumber')||null, pic:g('f_pic')
     };
     const setStatus = t => { msg.innerHTML=`<span class="text-emerald-700"><i class="fas fa-spinner spin mr-1"></i>${escapeHtml(t)}</span>`; };
-    // Cegah duplikat dari web: laporan dengan tanggal + lokasi + jenis (+ keterangan) sama sudah ada?
     if(!submitCreate._dupConfirmed){
         const same = rawData.filter(d=>_wkey(d)===_wkey(payload));
         const exact = same.filter(d=>_ketKey(d.keterangan)===_ketKey(payload.keterangan));
         if(same.length){
-            const list = (exact.length?exact:same).slice(0,3).map(d=>`baris ${d.__row||'?'} · ${escapeHtml(d.keterangan||'-')} · ${escapeHtml(d.repairStatus||'')}${d.pic&&d.pic!=='-'?' · PIC '+escapeHtml(d.pic):''}`).join('<br>');
+            const list = (exact.length?exact:same).slice(0,3).map(d=>`${escapeHtml(d.lokasi)} · ${escapeHtml(d.keterangan||'-')} · ${escapeHtml(d.repairStatus||'')}${d.pic&&d.pic!=='-'?' · PIC '+escapeHtml(d.pic):''}`).join('<br>');
             msg.innerHTML=`<div class="text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
                 <div class="font-semibold"><i class="fas fa-clone mr-1"></i>${exact.length?'Laporan yang SAMA PERSIS sudah ada':'Sudah ada laporan '+escapeHtml(payload.damageType)+' di '+escapeHtml(payload.lokasi)+' pada tanggal ini'}:</div>
                 <div class="text-[11px] my-1">${list}</div>
@@ -4357,81 +3924,37 @@ async function submitCreate(){
         }
     }
     if(submitCreate._dupConfirmed) payload.allowDuplicate = true;
-    const sbMode = useSupabase();
-    setStatus(sbMode ? 'Menyimpan ke database…' : 'Menambahkan ke spreadsheet…');
+    setStatus('Menyimpan ke database…');
     btn.disabled=true; window.__writeBusy=true;
-    if(submitCreate._opId) payload.opId = submitCreate._opId; // "Coba lagi" memakai opId yang sama → tidak dobel
-    else if(sbMode){ payload.opId = window.PG2Adapter.newOpId(); submitCreate._opId = payload.opId; }
+    if(submitCreate._opId) payload.opId = submitCreate._opId;
+    else { payload.opId = window.PG2Adapter.newOpId(); submitCreate._opId = payload.opId; }
     try{
-        if(sbMode){
-            const sbRes = await window.PG2Adapter.createReport(null, payload);
-            if(!sbRes || !sbRes.ok){
-                if(sbRes && sbRes.code === 'duplicate' && sbRes.existing){
-                    const ex = window.PG2Adapter.mapReportRow(sbRes.existing);
-                    const exIdx = rawData.findIndex(x => x.id && x.id === ex.id);
-                    submitCreate._opId = null;
-                    btn.disabled=false;
-                    msg.innerHTML=`<div class="text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
-                        <div class="font-semibold"><i class="fas fa-clone mr-1"></i>Laporan serupa sudah ada di database:</div>
-                        <div class="text-[11px] my-1">${escapeHtml(ex.lokasi)} · ${escapeHtml(ex.damageType)} · ${escapeHtml(ex.keterangan||'-')}</div>
-                        <div class="flex flex-wrap gap-1.5">
-                            ${exIdx>=0?`<button type="button" onclick="closeModal('editModal');openEditModalRaw(${exIdx})" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold"><i class="fas fa-pen mr-1"></i>Edit laporan yang ada</button>`:''}
-                            <button type="button" onclick="submitCreate._dupConfirmed=true;submitCreate()" class="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-semibold"><i class="fas fa-plus mr-1"></i>Tetap tambah sebagai laporan baru</button>
-                        </div></div>`;
-                    return;
-                }
-                throw new Error((sbRes && sbRes.message) || 'Gagal menyimpan laporan ke database.');
+        const sbRes = await window.PG2Adapter.createReport(null, payload);
+        if(!sbRes || !sbRes.ok){
+            if(sbRes && sbRes.code === 'duplicate' && sbRes.existing){
+                const ex = window.PG2Adapter.mapReportRow(sbRes.existing);
+                const exIdx = rawData.findIndex(x => x.id && x.id === ex.id);
+                submitCreate._opId = null;
+                btn.disabled=false;
+                msg.innerHTML=`<div class="text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
+                    <div class="font-semibold"><i class="fas fa-clone mr-1"></i>Laporan serupa sudah ada di database:</div>
+                    <div class="text-[11px] my-1">${escapeHtml(ex.lokasi)} · ${escapeHtml(ex.damageType)} · ${escapeHtml(ex.keterangan||'-')}</div>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${exIdx>=0?`<button type="button" onclick="closeModal('editModal');openEditModalRaw(${exIdx})" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold"><i class="fas fa-pen mr-1"></i>Edit laporan yang ada</button>`:''}
+                        <button type="button" onclick="submitCreate._dupConfirmed=true;submitCreate()" class="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-semibold"><i class="fas fa-plus mr-1"></i>Tetap tambah sebagai laporan baru</button>
+                    </div></div>`;
+                return;
             }
-            submitCreate._opId = null; submitCreate._dupConfirmed = false;
-            const created = normalizeFromJson([window.PG2Adapter.mapReportRow(sbRes.row)])[0];
-            revalidateAfterWrite(created);
-            if(!rawData.some(x => x.id && x.id === created.id)) rawData.unshift(indexRecords([created])[0]);
-            closeModal('editModal');
-            showToast(sbRes.idempotent ? 'Laporan sudah tersimpan sebelumnya (tidak diduplikasi).' : 'Laporan tersimpan di database.', sbRes.idempotent ? 'info' : 'success');
-            applyFilters(); renderQualityBanner();
-            return;
-        }
-        let res;
-        try {
-            res = await callWriteProxy(payload, {onStatus:setStatus});
             submitCreate._opId = null;
-        } catch(e){
-            if(!e.uncertain) throw e;
-            submitCreate._opId = e.opId;
-            setStatus('Tidak ada respons — memeriksa apakah laporan sudah masuk ke spreadsheet…');
-            let found=null;
-            const ok = await verifyWriteApplied(fresh => (found = fresh.find(x => _dupKey(x)===_dupKey(payload))));
-            if(!ok) throw e;
-            submitCreate._opId = null;
-            res = 'ok: created row ' + (found && found.__row ? found.__row : '');
-            showToast('Apps Script lambat merespons, tetapi laporan terverifikasi sudah masuk ke spreadsheet.','success');
+            throw new Error((sbRes && sbRes.message) || 'Gagal menyimpan laporan ke database.');
         }
-        const m = res.match(/row\s+(\d+)/i); const newRow = m ? parseInt(m[1]) : null;
-        if(/exists/i.test(res)){
-            // Proxy (v9+) menemukan baris identik yang sudah ada → tidak ditambah lagi
-            window.__writeBusy=false; submitCreate._dupConfirmed=false;
-            closeModal('editModal');
-            showToast(`Laporan identik sudah ada di spreadsheet (baris ${newRow||'?'}) — tidak ditambahkan lagi.`,'info');
-            setTimeout(()=>refreshData(true,{silent:true}), 1500);
-            return;
-        }
-        const [y,mo,day]=payload.tanggalInspeksi.split('-').map(Number);
-        const ts=new Date(y,mo-1,day,12,0,0).toISOString();
-        const rec = normalizeFromJson([{
-            timestamp: ts, tanggalInspeksi: payload.tanggalInspeksi, lokasi: payload.lokasi, divisi: payload.divisi,
-            engineType: payload.engineType, engineCode: payload.engineCode, irrType: payload.irrType, irrCode: payload.irrCode,
-            damageType: payload.damageType, keterangan: payload.keterangan, sparepart: payload.sparepart,
-            prNumber: payload.prNumber, pic: payload.pic||'-', repairStatus: payload.repairStatus, tingkat: payload.tingkat, __row: newRow
-        }])[0];
-        revalidateAfterWrite(rec);
-        rawData.unshift(indexRecords([rec])[0]);
-        notePendingWrite('create', rawData[0], newRow);
+        submitCreate._opId = null; submitCreate._dupConfirmed = false;
+        const created = normalizeFromJson([window.PG2Adapter.mapReportRow(sbRes.row)])[0];
+        revalidateAfterWrite(created);
+        if(!rawData.some(x => x.id && x.id === created.id)) rawData.unshift(indexRecords([created])[0]);
         closeModal('editModal');
-        showToast(newRow?`Laporan tersimpan di spreadsheet (baris ${newRow}).`:'Laporan tersimpan di spreadsheet.','success');
+        showToast(sbRes.idempotent ? 'Laporan sudah tersimpan sebelumnya (tidak diduplikasi).' : 'Laporan tersimpan di database.', sbRes.idempotent ? 'info' : 'success');
         applyFilters(); renderQualityBanner();
-        submitCreate._dupConfirmed=false;
-        setTimeout(()=>refreshData(true,{silent:true}), 2500);
-        setTimeout(()=>refreshData(true,{silent:true}), 20000); // CSV publik Google bisa tertinggal
     }catch(e){
         msg.innerHTML=_writeFailHtml(e, e.uncertain?'submitCreate()':null);
         btn.disabled=false;
@@ -4446,15 +3969,14 @@ function openEditModal(globalIdx){
 }
 // Buka editor berdasarkan indeks di rawData (tidak bergantung pada filter aktif)
 function openEditModalRaw(rawi){
-    if(!requireWriteEndpoint()) return;
+    if(!canWrite()){ showToast('Konfigurasi Supabase belum lengkap.','error'); return; }
     fillDatalists();
     setEditMode('update');
     { const dv=document.getElementById('f_divisi'); if(dv) delete dv.dataset.auto; } // divisi laporan lama = pilihan user, jangan ditimpa
     { const w=document.getElementById('unitFieldsWrap'); if(w) w.classList.add('hidden'); }
     const d = rawData[rawi];
-    if(!d){ showToast('Baris tidak ditemukan di data lokal. Klik Refresh lalu coba lagi.','warning'); return; }
+    if(!d){ showToast('Laporan tidak ditemukan di data lokal. Klik Sync lalu coba lagi.','warning'); return; }
     document.getElementById('editRowIdx').value = rawi;
-    document.getElementById('editSheetRow').value = d.__row || '';
     document.getElementById('editRowLabel').textContent = `· ${d.lokasi} · ${d.damageType||'-'} · ${fmtDateShort(d.timestamp)}`;
     // Isi form
     document.getElementById('f_tanggal').value = d.tanggalInspeksi;
@@ -4486,143 +4008,13 @@ function openEditModalRaw(rawi){
     openModal('editModal'); setTimeout(renderUnitCard,0);
 }
 
-// Kirim perintah ke Apps Script write-proxy dan terjemahkan responsnya.
-// Apps Script menjawab 302 → googleusercontent; browser mengikuti otomatis.
-// Jika deployment belum diotorisasi / versi lama, Google mengirim HALAMAN HTML
-// ("Sorry, unable to open the file") alih-alih teks "ok: ..." → deteksi & jelaskan.
-async function callWriteProxy(payload, opts={}){
-    const url = getWriteUrl();
-    if(!url) throw new Error('Endpoint write belum dikonfigurasi.');
-    // opId unik per operasi → proxy (v6+) mengembalikan hasil sebelumnya bila request diulang,
-    // sehingga retry setelah timeout AMAN (tidak membuat baris ganda / error palsu).
-    if(!payload.opId) payload.opId = 'op-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,10);
-    const body = JSON.stringify(payload);
-    const MAX = opts.attempts || 3, PER_TRY = opts.timeoutMs || 40000;
-    const status = typeof opts.onStatus==='function' ? opts.onStatus : ()=>{};
-    let lastErr = null;
-    for(let attempt=1; attempt<=MAX; attempt++){
-        if(attempt>1){
-            status(`Apps Script belum merespons — mencoba lagi (${attempt}/${MAX})…`);
-            await new Promise(r=>setTimeout(r, attempt===2?1500:4000));
-        }
-        const ctrl = new AbortController(); const tid=setTimeout(()=>ctrl.abort(), PER_TRY);
-        let r, txt;
-        try{
-            r = await fetch(url,{ method:'POST', body, redirect:'follow', signal: ctrl.signal,
-                // text/plain → "simple request", tidak memicu preflight CORS yang tidak didukung Apps Script
-                headers:{'Content-Type':'text/plain;charset=utf-8'} });
-            txt = await r.text();
-        } catch(e){
-            clearTimeout(tid);
-            lastErr = e.name==='AbortError'
-                ? Object.assign(new Error(`Apps Script tidak merespons dalam ${Math.round(PER_TRY/1000)} detik.`), {transient:true})
-                : Object.assign(new Error('Tidak bisa menghubungi Apps Script ('+e.message+').'), {transient:true});
-            continue;
-        }
-        clearTimeout(tid);
-        const t = (txt||'').trim();
-        if(/^<!doctype|^<html/i.test(t)){
-            if(/unable to open the file/i.test(t)){
-                // Gangguan sementara Google yang umum terjadi pada web app Apps Script → coba lagi.
-                lastErr = Object.assign(new Error('Google Apps Script sementara tidak bisa membuka spreadsheet (gangguan sisi Google).'), {transient:true, html:true});
-                continue;
-            }
-            if(/accounts\.google\.com|Sign in/i.test(t))
-                throw new Error('Apps Script meminta login. Deploy ulang dengan "Who has access: Anyone" (bukan "Anyone with Google account").');
-            if(/Page Not Found/i.test(t) || r.status===404){
-                // Saat Google sedang terganggu, /exec yang valid pun bisa sesaat menjawab 404 → coba lagi.
-                lastErr = Object.assign(new Error('Apps Script sesaat menjawab "Page Not Found" (gangguan sisi Google, atau URL deployment berubah).'), {transient:true, html:true});
-                continue;
-            }
-            throw new Error('Respons tidak dikenal dari Apps Script (HTML). Deploy ulang web app sebagai versi baru.');
-        }
-        if(!r.ok){ lastErr = Object.assign(new Error('HTTP '+r.status+': '+t.slice(0,200)), {transient: r.status>=500 || r.status===404 || r.status===429}); if(lastErr.transient) continue; throw lastErr; }
-        if(/^error: server sibuk/i.test(t)){ lastErr = Object.assign(new Error(t), {transient:true}); continue; }
-        if(/^error:/i.test(t)) throw new Error(t.slice(0,300));
-        if(!/^ok\b/i.test(t)){
-            // Respons bukan "ok:" dan bukan "error:" (mis. teks doGet "pg2-write-proxy ok vN" saat Google
-            // salah mengarahkan redirect POST). Perubahan MUNGKIN sudah tersimpan → verifikasi ke sheet
-            // dengan opId yang sama, jangan dianggap gagal (dulu memicu klik ulang → baris ganda).
-            lastErr = Object.assign(new Error('Respons Apps Script tidak dikenal: "'+t.slice(0,60)+'"'), {transient:true});
-            break;
-        }
-        return t;
-    }
-    // Semua percobaan gagal karena gangguan sementara: perubahan MUNGKIN sudah tersimpan.
-    const err = new Error((lastErr&&lastErr.message||'Gagal') + (lastErr&&lastErr.html
-        ? ' Biasanya pulih dalam beberapa menit. Jika terus terjadi: buka <URL>/exec?action=check di browser — bila bukan "ok: …", jalankan "authorize" lalu Deploy → Manage deployments → Edit → New version.'
-        : ''));
-    err.uncertain = true; err.opId = payload.opId;
-    throw err;
-}
-
-// Setelah kegagalan yang "tidak pasti" (timeout), periksa ke sheet apakah perubahan
-// sebenarnya sudah masuk. Mengembalikan true bila sudah.
-async function verifyWriteApplied(check, tries=4){
-    for(let i=0;i<tries;i++){
-        try{
-            if(i) await new Promise(r=>setTimeout(r, 4000));
-            const fresh = await fetchLiveCSV();
-            if(fresh && fresh.length && check(fresh)) return true;
-        }catch(e){}
-    }
-    return false;
-}
-// Snapshot field yang bisa diedit (untuk deteksi konflik edit web vs spreadsheet)
+// Snapshot field yang bisa diedit (untuk diff konflik optimistic lock Supabase)
 const _EDIT_FIELDS = ['tanggalInspeksi','lokasi','divisi','repairStatus','tingkat','engineType','engineCode','irrType','irrCode','damageType','keterangan','sparepart','prNumber','pic'];
 function _fieldsOf(d){ const o={}; _EDIT_FIELDS.forEach(f=>{ o[f]=String(d[f]==null?'':d[f]); }); return o; }
 const _FIELD_LABEL = {tanggalInspeksi:'Tanggal',lokasi:'Lokasi',divisi:'Divisi',repairStatus:'Status Perbaikan',tingkat:'Tingkat',engineType:'Jenis Engine',engineCode:'Kode Engine',irrType:'Jenis Irrigator',irrCode:'Kode Irrigator',damageType:'Jenis Kerusakan',keterangan:'Keterangan',sparepart:'Sparepart',prNumber:'No PR',pic:'PIC'};
-// Sebelum menimpa baris: cek apakah baris di spreadsheet berubah sejak dimuat (diedit orang lain /
-// langsung di Sheets). Mengembalikan {fresh, diffs} atau null bila tidak ada konflik / tidak bisa dicek.
-async function detectEditConflict(d){
-    const fresh = await fetchLiveCSV(); if(!fresh || !fresh.length) return null;
-    // Identitas lengkap dulu (tanggal+lokasi+jenis, lalu keterangan/timestamp asli sebagai pemecah
-    // seri bila ada duplikat), baru nomor baris. Nomor baris bisa bergeser bila ada baris lain
-    // yang dihapus/disisipkan di sheet sejak data dimuat.
-    const nk=v=>String(v==null?'':v).replace(/\s+/g,' ').trim().toLowerCase();
-    let cand=fresh.filter(x=>_wkey(x)===_wkey(d));
-    if(cand.length>1){ const c2=cand.filter(x=>nk(x.keterangan)===nk(d.keterangan)); if(c2.length) cand=c2; }
-    if(cand.length>1 && d.__rawTs){ const c3=cand.filter(x=>x.__rawTs===d.__rawTs); if(c3.length) cand=c3; }
-    let srv = cand.length===1 ? cand[0] : (cand.find(x=>x.__row===d.__row) || null);
-    if(!srv && !cand.length) srv = fresh.find(x=>x.__row===d.__row && lokKey(x.lokasi)===lokKey(d.lokasi) && x.damageType===d.damageType) || null;
-    if(!srv) return {fresh, srv:null, diffs:[], missing:true};
-    d.__freshRow = srv.__row; // nomor baris segar untuk payload update
-    if(srv.__row!==d.__row) console.info(`Nomor baris bergeser: ${d.__row} → ${srv.__row} (${d.lokasi} · ${d.damageType})`);
-    const a=JSON.parse(openEditModalRaw._snapshot||'{}'), b=_fieldsOf(srv);
-    const diffs=_EDIT_FIELDS.filter(f=>a[f]!==undefined && a[f]!==b[f]).map(f=>({f,label:_FIELD_LABEL[f],was:a[f],now:b[f]}));
-    return diffs.length ? {fresh, srv, diffs} : null;
-}
 function _writeFailHtml(e, retryFn){
     return `<span class="text-red-600"><i class="fas fa-times-circle mr-1"></i>${escapeHtml(e.message)}</span>`
         + (retryFn ? ` <button onclick="${retryFn}" class="ml-2 px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-semibold"><i class="fas fa-rotate-right mr-1"></i>Coba lagi</button>` : '');
-}
-
-
-// ── Verifikasi nomor baris SEBELUM update/delete ───────────────────────────────
-// Nomor baris (__row) bisa basi bila ada baris lain yang dihapus/disisipkan di sheet sejak
-// data dimuat (mis. dashboard masih memakai data.json/cache). Sebelum menulis, baca ulang
-// sheet dan cari baris dengan identitas lengkap (tanggal + lokasi + jenis + keterangan).
-// Hasil: nomor baris segar, atau Error bila baris tidak ditemukan / ambigu.
-async function resolveSheetRow(d, fallbackRow){
-    let fresh=null;
-    try{ fresh = await fetchLiveCSV(); }catch(e){ fresh=null; }
-    if(!fresh || !fresh.length) return fallbackRow; // sheet tidak terbaca → serahkan ke pencocokan server
-    const nk=v=>String(v==null?'':v).replace(/\s+/g,' ').trim().toLowerCase();
-    const dmg=d.__rawDamage||d.damageType;
-    const same=x => nk(x.lokasi)===nk(d.lokasi) && nk(x.__rawDamage||x.damageType)===nk(dmg) && x.tanggalInspeksi===d.tanggalInspeksi;
-    let cand=fresh.filter(same);
-    if(cand.length>1){
-        const c2=cand.filter(x=>nk(x.keterangan)===nk(d.keterangan)); if(c2.length) cand=c2;
-    }
-    if(cand.length>1 && d.__rawTs){
-        const c3=cand.filter(x=>x.__rawTs===d.__rawTs); if(c3.length) cand=c3;
-    }
-    if(cand.length===1) return cand[0].__row;
-    if(cand.length>1){
-        if(cand.some(x=>x.__row===fallbackRow)) return fallbackRow;
-        const err=new Error('Ada beberapa baris serupa di sheet dan nomor baris tidak cocok (data dashboard mungkin basi). Klik Refresh lalu coba lagi.'); err.stale=true; throw err;
-    }
-    const err=new Error('Baris tidak ditemukan di spreadsheet (mungkin sudah dihapus/diubah dari perangkat lain). Klik Refresh lalu coba lagi.'); err.stale=true; throw err;
 }
 async function submitEdit(){
     if(document.getElementById('editMode').value==='create') return submitCreate();
@@ -4630,18 +4022,9 @@ async function submitEdit(){
     if(!numErrs.length) numErrs.push(...validateUnitFields());
     if(numErrs.length){ document.getElementById('editMsg').innerHTML=`<span class="text-red-600"><i class="fas fa-triangle-exclamation mr-1"></i>${/<b>/.test(numErrs[0])?numErrs[0]:escapeHtml(numErrs[0])}</span>`; return; }
     const rawi = parseInt(document.getElementById('editRowIdx').value);
-    const sheetRow = document.getElementById('editSheetRow').value;
     const d = rawData[rawi];
     if(!d) return;
     const payload = {
-        sheetRow: d.__freshRow || (sheetRow ? parseInt(sheetRow) : null),
-        // Identitas untuk mencari baris bila sheetRow tidak akurat
-        matchTs: d.timestamp,
-        matchLokasi: d.lokasi,
-        matchDamage: d.__rawDamage || d.damageType,   // nilai ASLI di sheet (alias 'Panel' hanya di tampilan)
-        matchKeterangan: d.keterangan || '',
-        matchRawTs: d.__rawTs || '',
-        // Field-field baru
         tanggalInspeksi: document.getElementById('f_tanggal').value,
         lokasi: lokCanon(document.getElementById('f_lokasi').value) || '-',
         divisi: document.getElementById('f_divisi').value,
@@ -4661,120 +4044,43 @@ async function submitEdit(){
     const btn=document.getElementById('editSaveBtn');
     const setStatus = t => { msg.innerHTML=`<span class="text-sky-600"><i class="fas fa-spinner spin mr-1"></i>${escapeHtml(t)}</span>`; };
     if(window.__writeBusy) return;
-    btn.disabled=true;
-    const sbMode = useSupabase();
-    if(sbMode){
-        if(!d.id){
-            btn.disabled=false;
-            msg.innerHTML=_writeFailHtml(new Error('ID laporan tidak ditemukan. Klik Sync lalu coba lagi.'));
-            return;
-        }
-        setStatus('Menyimpan ke database…'); window.__writeBusy=true;
-        try{
-            const sbRes = await window.PG2Adapter.updateReport(null, d.id, openEditModalRaw._expectedUpdatedAt || d.updatedAt || null, payload);
-            if(!sbRes || !sbRes.ok){
-                if(sbRes && sbRes.code === 'not_found'){
-                    btn.disabled=false;
-                    msg.innerHTML=`<div class="text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"><i class="fas fa-circle-exclamation mr-1"></i>${escapeHtml(sbRes.message||'Laporan tidak ditemukan.')} <button type="button" onclick="closeModal('editModal');refreshData(true)" class="ml-1 px-2 py-0.5 rounded bg-slate-900 text-white font-semibold">Sync data</button></div>`;
-                    return;
-                }
-                if(sbRes && sbRes.code === 'conflict' && sbRes.current){
-                    const freshObj = normalizeFromJson([window.PG2Adapter.mapReportRow(sbRes.current)])[0];
-                    const a = JSON.parse(openEditModalRaw._snapshot||'{}'), b = _fieldsOf(freshObj);
-                    const diffs = _EDIT_FIELDS.filter(f=>a[f]!==undefined && a[f]!==b[f]).map(f=>({f,label:_FIELD_LABEL[f],was:a[f],now:b[f]}));
-                    window.__conflictFresh = freshObj;
-                    openEditModalRaw._expectedUpdatedAt = freshObj.updatedAt || null;
-                    btn.disabled=false;
-                    msg.innerHTML=`<div class="text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
-                        <div class="font-semibold"><i class="fas fa-code-compare mr-1"></i>Laporan ini sudah diubah dari perangkat lain:</div>
-                        <ul class="list-disc ml-4 my-1">${diffs.map(x=>`<li><b>${x.label}</b>: "${escapeHtml(x.was||'kosong')}" → "${escapeHtml(x.now||'kosong')}"</li>`).join('')||'<li>Versi server lebih baru.</li>'}</ul>
-                        <div class="flex flex-wrap gap-1.5 mt-1.5">
-                            <button type="button" onclick="(function(){ const s=window.__conflictFresh; if(!s) return; rawData[${rawi}]=indexRecords([s])[0]; validateRecord(rawData[${rawi}]); applyFilters(); openEditModalRaw(${rawi}); showToast('Form dimuat ulang dengan nilai terbaru dari database.','info'); })()" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold"><i class="fas fa-rotate mr-1"></i>Muat nilai terbaru</button>
-                            <button type="button" onclick="submitEdit()" class="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-semibold"><i class="fas fa-pen mr-1"></i>Tetap simpan (timpa)</button>
-                        </div></div>`;
-                    return;
-                }
-                throw new Error((sbRes && sbRes.message) || 'Gagal menyimpan perubahan ke database.');
-            }
-            const updatedObj = normalizeFromJson([window.PG2Adapter.mapReportRow(sbRes.row)])[0];
-            rawData[rawi] = indexRecords([revalidateAfterWrite(updatedObj)])[0];
-            closeModal('editModal');
-            showToast('Perubahan tersimpan di database.','success');
-            applyFilters(); renderQualityBanner();
-            return;
-        }catch(e){
-            msg.innerHTML=_writeFailHtml(e, e.uncertain?'submitEdit()':null);
-            btn.disabled=false;
-            return;
-        } finally { window.__writeBusy=false; }
+    if(!d.id){
+        msg.innerHTML=_writeFailHtml(new Error('ID laporan tidak ditemukan. Klik Sync lalu coba lagi.'));
+        return;
     }
-    if(!openEditModalRaw._conflictChecked){
-        setStatus('Memeriksa perubahan terbaru di spreadsheet…');
-        let conflict=null; try{ conflict = await detectEditConflict(d); }catch(e){}
-        if(conflict){
-            btn.disabled=false; openEditModalRaw._conflictChecked = true; // klik Simpan berikutnya = timpa
-            if(conflict.missing){
-                msg.innerHTML=`<div class="text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"><i class="fas fa-circle-exclamation mr-1"></i>Baris ini tidak ditemukan lagi di spreadsheet (mungkin sudah dihapus atau dipindah). <button type="button" onclick="closeModal('editModal');refreshData(true)" class="ml-1 px-2 py-0.5 rounded bg-slate-900 text-white font-semibold">Refresh data</button></div>`;
+    btn.disabled=true;
+    setStatus('Menyimpan ke database…'); window.__writeBusy=true;
+    try{
+        const sbRes = await window.PG2Adapter.updateReport(null, d.id, openEditModalRaw._expectedUpdatedAt || d.updatedAt || null, payload);
+        if(!sbRes || !sbRes.ok){
+            if(sbRes && sbRes.code === 'not_found'){
+                btn.disabled=false;
+                msg.innerHTML=`<div class="text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"><i class="fas fa-circle-exclamation mr-1"></i>${escapeHtml(sbRes.message||'Laporan tidak ditemukan.')} <button type="button" onclick="closeModal('editModal');refreshData(true)" class="ml-1 px-2 py-0.5 rounded bg-slate-900 text-white font-semibold">Sync data</button></div>`;
                 return;
             }
-            const srvIdx = rawIndexOf(d);
-            window.__conflictFresh = conflict.srv;
-            msg.innerHTML=`<div class="text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
-                <div class="font-semibold"><i class="fas fa-code-compare mr-1"></i>Baris ini sudah berubah di spreadsheet sejak dimuat:</div>
-                <ul class="list-disc ml-4 my-1">${conflict.diffs.map(x=>`<li><b>${x.label}</b>: "${escapeHtml(x.was||'kosong')}" → "${escapeHtml(x.now||'kosong')}"</li>`).join('')}</ul>
-                <div class="flex flex-wrap gap-1.5 mt-1.5">
-                    <button type="button" onclick="(function(){ const s=window.__conflictFresh; if(!s) return; rawData[${srvIdx}]=indexRecords([s])[0]; validateRecord(rawData[${srvIdx}]); applyFilters(); openEditModalRaw(${srvIdx}); showToast('Form dimuat ulang dengan nilai terbaru dari spreadsheet.','info'); })()" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold"><i class="fas fa-rotate mr-1"></i>Muat nilai terbaru</button>
-                    <button type="button" onclick="submitEdit()" class="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-semibold"><i class="fas fa-pen mr-1"></i>Tetap simpan (timpa perubahan di sheet)</button>
-                </div></div>`;
-            return;
+            if(sbRes && sbRes.code === 'conflict' && sbRes.current){
+                const freshObj = normalizeFromJson([window.PG2Adapter.mapReportRow(sbRes.current)])[0];
+                const a = JSON.parse(openEditModalRaw._snapshot||'{}'), b = _fieldsOf(freshObj);
+                const diffs = _EDIT_FIELDS.filter(f=>a[f]!==undefined && a[f]!==b[f]).map(f=>({f,label:_FIELD_LABEL[f],was:a[f],now:b[f]}));
+                window.__conflictFresh = freshObj;
+                openEditModalRaw._expectedUpdatedAt = freshObj.updatedAt || null;
+                btn.disabled=false;
+                msg.innerHTML=`<div class="text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
+                    <div class="font-semibold"><i class="fas fa-code-compare mr-1"></i>Laporan ini sudah diubah dari perangkat lain:</div>
+                    <ul class="list-disc ml-4 my-1">${diffs.map(x=>`<li><b>${x.label}</b>: "${escapeHtml(x.was||'kosong')}" → "${escapeHtml(x.now||'kosong')}"</li>`).join('')||'<li>Versi server lebih baru.</li>'}</ul>
+                    <div class="flex flex-wrap gap-1.5 mt-1.5">
+                        <button type="button" onclick="(function(){ const s=window.__conflictFresh; if(!s) return; rawData[${rawi}]=indexRecords([s])[0]; validateRecord(rawData[${rawi}]); applyFilters(); openEditModalRaw(${rawi}); showToast('Form dimuat ulang dengan nilai terbaru dari database.','info'); })()" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold"><i class="fas fa-rotate mr-1"></i>Muat nilai terbaru</button>
+                        <button type="button" onclick="submitEdit()" class="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-semibold"><i class="fas fa-pen mr-1"></i>Tetap simpan (timpa)</button>
+                    </div></div>`;
+                return;
+            }
+            throw new Error((sbRes && sbRes.message) || 'Gagal menyimpan perubahan ke database.');
         }
-        openEditModalRaw._conflictChecked = true;
-    }
-    if(d.__freshRow) payload.sheetRow = d.__freshRow;
-    setStatus('Menyimpan ke spreadsheet…'); window.__writeBusy=true;
-    // opId dipertahankan antar klik "Coba lagi" agar proxy tidak menulis dua kali
-    submitEdit._opId = submitEdit._opId && submitEdit._opKey===rawi ? submitEdit._opId : null; submitEdit._opKey = rawi;
-    try{
-        try {
-            const res = await callWriteProxy({action:'update', ...payload, ...(submitEdit._opId?{opId:submitEdit._opId}:{})}, {onStatus:setStatus});
-            submitEdit._opId = null;
-        } catch(e){
-            if(!e.uncertain) throw e;
-            submitEdit._opId = e.opId;
-            setStatus('Tidak ada respons — memeriksa apakah perubahan sudah masuk ke spreadsheet…');
-            const ok = await verifyWriteApplied(fresh => fresh.some(x => x.__row===d.__row ? _sameFields(x, payload) : false) || fresh.some(x => _sameFields(x, payload) && x.lokasi===payload.lokasi && x.damageType===payload.damageType));
-            if(!ok) throw e;
-            submitEdit._opId = null;
-            showToast('Apps Script lambat merespons, tetapi perubahan terverifikasi sudah tersimpan di spreadsheet.','success');
-        }
-        // Update local cache (optimistic)
-        const upd = {...d};
-        Object.assign(upd,{
-            lokasi:payload.lokasi, divisi:payload.divisi,
-            repairStatus:payload.repairStatus, tingkat:payload.tingkat,
-            status: deriveStatus(payload.prNumber, payload.repairStatus),
-            engineType:payload.engineType, engineCode:payload.engineCode,
-            irrType:payload.irrType, irrCode:payload.irrCode,
-            damageType:payload.damageType, keterangan:payload.keterangan,
-            sparepart:payload.sparepart, prNumber:payload.prNumber, pic:payload.pic,
-        });
-        if(payload.tanggalInspeksi){
-            const t=new Date(payload.tanggalInspeksi+'T12:00:00+07:00');
-            upd.tanggalInspeksi=payload.tanggalInspeksi;
-            upd.timestamp=t.toISOString();
-        }
-        upd.engine = [upd.engineType,upd.engineCode].filter(x=>x&&x!=='-').join(' – ') || '-';
-        upd.irrigator = (upd.irrType&&upd.irrCode&&upd.irrType!==upd.irrCode)?`${upd.irrType} – ${upd.irrCode}`:(upd.irrCode||upd.irrType||'-');
-        upd.damage = upd.keterangan ? (upd.damageType?`${upd.damageType} — ${upd.keterangan}`:upd.keterangan) : (upd.damageType||'-');
-        rawData[rawi] = indexRecords([revalidateAfterWrite(upd)])[0];
-        notePendingWrite('update', rawData[rawi], rawData[rawi].__row);
+        const updatedObj = normalizeFromJson([window.PG2Adapter.mapReportRow(sbRes.row)])[0];
+        rawData[rawi] = indexRecords([revalidateAfterWrite(updatedObj)])[0];
         closeModal('editModal');
-        showToast('Perubahan tersimpan di spreadsheet.','success');
+        showToast('Perubahan tersimpan di database.','success');
         applyFilters(); renderQualityBanner();
-        // refreshData kini SELALU membaca Sheets langsung (bukan cache) → aman untuk
-        // menyelaraskan ulang dari sumber kebenaran, termasuk nomor baris (__row).
-        setTimeout(()=>refreshData(true,{silent:true}), 2500);
-        setTimeout(()=>refreshData(true,{silent:true}), 20000);
     }catch(e){
         msg.innerHTML=_writeFailHtml(e, e.uncertain?'submitEdit()':null);
         btn.disabled=false;
@@ -4783,11 +4089,10 @@ async function submitEdit(){
 
 function openDeleteModal(globalIdx){ return openDeleteModalRaw(rawData.indexOf(filteredData[globalIdx])); }
 function openDeleteModalRaw(rawi){
-    if(!requireWriteEndpoint()) return;
+    if(!canWrite()){ showToast('Konfigurasi Supabase belum lengkap.','error'); return; }
     const d = rawData[rawi];
     if(!d) return;
     document.getElementById('delRowIdx').value = rawi;
-    document.getElementById('delSheetRow').value = d.__row || '';
     document.getElementById('deleteRowLabel').textContent = `${d.lokasi} · ${d.divisi} · ${d.damageType||'-'} · ${fmtDateShort(d.timestamp)}`;
     document.getElementById('delMsg').innerHTML='';
     document.getElementById('delConfirmBtn').disabled=false;
@@ -4796,83 +4101,36 @@ function openDeleteModalRaw(rawi){
 
 async function submitDelete(){
     const rawi = parseInt(document.getElementById('delRowIdx').value);
-    const sheetRow = document.getElementById('delSheetRow').value;
     const d = rawData[rawi];
     if(!d) return;
-    if(window.__writeBusy) return;           // cegah klik ganda / operasi tulis bersamaan
+    if(window.__writeBusy) return;
+    if(!d.id){
+        document.getElementById('delMsg').innerHTML=_writeFailHtml(new Error('ID laporan tidak ditemukan. Klik Sync lalu coba lagi.'));
+        return;
+    }
     window.__writeBusy=true;
     const msg=document.getElementById('delMsg');
     const btn=document.getElementById('delConfirmBtn');
     const setStatus = t => { msg.innerHTML=`<span class="text-red-600"><i class="fas fa-spinner spin mr-1"></i>${escapeHtml(t)}</span>`; };
     btn.disabled=true;
-    if(useSupabase()){
-        if(!d.id){
-            msg.innerHTML=_writeFailHtml(new Error('ID laporan tidak ditemukan. Klik Sync lalu coba lagi.'));
-            btn.disabled=false; window.__writeBusy=false; return;
-        }
-        setStatus('Menghapus dari database…');
-        try{
-            const sbRes = await window.PG2Adapter.deleteReport(null, d.id, d.updatedAt || null);
-            if(!sbRes || !sbRes.ok){
-                if(sbRes && (sbRes.code === 'conflict' || sbRes.code === 'not_found')){
-                    msg.innerHTML=`<span class="text-red-600"><i class="fas fa-triangle-exclamation mr-1"></i>${escapeHtml(sbRes.message||'Laporan sudah berubah.')}</span> <button type="button" onclick="closeModal('deleteModal');refreshData(true)" class="ml-2 px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-semibold">Sync</button>`;
-                    btn.disabled=false; return;
-                }
-                throw new Error((sbRes && sbRes.message) || 'Gagal menghapus laporan dari database.');
-            }
-            closeModal('deleteModal');
-            showToast('Laporan dihapus dari database.','success');
-            rawData.splice(rawi,1);
-            applyFilters(); renderQualityBanner();
-            return;
-        }catch(e){
-            msg.innerHTML=_writeFailHtml(e, e.uncertain?'submitDelete()':null);
-            btn.disabled=false; return;
-        }finally{ window.__writeBusy=false; }
-    }
-    setStatus('Memeriksa baris di spreadsheet…');
-    submitDelete._opId = submitDelete._opKey===rawi ? submitDelete._opId : null; submitDelete._opKey = rawi;
-    let liveRow = sheetRow?parseInt(sheetRow):null;
+    setStatus('Menghapus dari database…');
     try{
-        try{ liveRow = await resolveSheetRow(d, liveRow); }
-        catch(e){ if(e.stale){ msg.innerHTML=_writeFailHtml(e); btn.disabled=false; window.__writeBusy=false; return; } }
-        setStatus('Menghapus…');
-        try {
-            await callWriteProxy({
-                action:'delete',
-                sheetRow: liveRow,
-                matchTs: d.timestamp,
-                matchLokasi: d.lokasi,
-                matchDamage: d.__rawDamage || d.damageType,
-                matchKeterangan: d.keterangan || '',
-                matchRawTs: d.__rawTs || '',
-                ...(submitDelete._opId?{opId:submitDelete._opId}:{})
-            }, {onStatus:setStatus});
-            submitDelete._opId = null;
-        } catch(e){
-            if(!e.uncertain) throw e;
-            submitDelete._opId = e.opId;
-            setStatus('Tidak ada respons — memeriksa apakah baris sudah terhapus…');
-            const gone = await verifyWriteApplied(fresh => !fresh.some(x => x.lokasi===d.lokasi && x.damageType===d.damageType && x.tanggalInspeksi===d.tanggalInspeksi && (x.keterangan||'')===(d.keterangan||'')));
-            if(!gone) throw e;
-            submitDelete._opId = null;
-            showToast('Apps Script lambat merespons, tetapi baris terverifikasi sudah terhapus.','success');
+        const sbRes = await window.PG2Adapter.deleteReport(null, d.id, d.updatedAt || null);
+        if(!sbRes || !sbRes.ok){
+            if(sbRes && (sbRes.code === 'conflict' || sbRes.code === 'not_found')){
+                msg.innerHTML=`<span class="text-red-600"><i class="fas fa-triangle-exclamation mr-1"></i>${escapeHtml(sbRes.message||'Laporan sudah berubah.')}</span> <button type="button" onclick="closeModal('deleteModal');refreshData(true)" class="ml-2 px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-semibold">Sync</button>`;
+                btn.disabled=false; return;
+            }
+            throw new Error((sbRes && sbRes.message) || 'Gagal menghapus laporan dari database.');
         }
         closeModal('deleteModal');
-        showToast('Baris dihapus dari spreadsheet.','success');
-        const deletedRow = (typeof liveRow==='number' && liveRow>=2) ? liveRow : d.__row;
-        notePendingWrite('delete', d, deletedRow);
+        showToast('Laporan dihapus dari database.','success');
         rawData.splice(rawi,1);
-        // Baris di bawah yang dihapus bergeser naik 1 di spreadsheet → koreksi __row lokal
-        // agar edit/hapus berikutnya (sebelum refresh) tetap mengenai baris yang benar.
-        if(typeof deletedRow==='number') rawData.forEach(x=>{ if(typeof x.__row==='number' && x.__row>deletedRow) x.__row--; });
         applyFilters(); renderQualityBanner();
-        setTimeout(()=>refreshData(true,{silent:true}), 2500);
     }catch(e){
         msg.innerHTML=_writeFailHtml(e, e.uncertain?'submitDelete()':null);
         btn.disabled=false;
-    }
-    finally{ window.__writeBusy=false; }
+    } finally { window.__writeBusy=false; }
 }
 
 // ---------- Utils ----------
@@ -4915,26 +4173,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     // (permintaan pengguna). Sinkron ulang singkat setelah Tambah/Edit/Hapus tetap berjalan agar
     // hasil tulis terverifikasi dengan isi spreadsheet.
 
-    // Setup banner edit/hapus
-    initWriteSetup();
-    loadFormOptions(); // sinkron pilihan dropdown dengan Google Form (latar belakang)
-    // Cek versi write-proxy di latar belakang (hanya untuk backend Google Sheets)
-    (async()=>{
-        if(useSupabase()) return;
-        const u=getWriteUrl(); if(!u) return;
-        try{
-            const r=await fetch(u+'?action=check',{redirect:'follow'}); const t=(await r.text()).trim();
-            const m=t.match(/\bv(\d+)\b/); const ver=m?+m[1]:0;
-            if(!/^ok:/i.test(t) || ver<3){
-                showToast('Write-proxy Apps Script versi lama/tidak valid ('+(t.slice(0,40)||'no response')+'). Edit Tingkat/Status Perbaikan tidak akan tersimpan — deploy ulang scripts/write-proxy.gs (lihat SETUP-EDIT.md).','warning');
-            } else if(ver<7){
-                showToast('Write-proxy masih v'+ver+'. Versi terbaru (v7) menyimpan kolom PIC — salin scripts/write-proxy.gs terbaru ke Apps Script lalu Deploy → Manage deployments → Edit → New version.','warning');
-            } else if(ver<11){
-                showToast('Write-proxy Apps Script masih v'+ver+' (terbaru v11: pencocokan baris lebih ketat saat ada laporan kembar). Salin scripts/write-proxy.gs terbaru → Apps Script → Deploy → Manage deployments → Edit → New version.','warning');
-            }
-            window.__proxyVersion = ver;
-        }catch(e){}
-    })();
+    loadFormOptions(); // muat pilihan dropdown dari Supabase (latar belakang)
 
     // Re-render charts saat window resize (throttled) agar tidak terpotong
     let resizeT;

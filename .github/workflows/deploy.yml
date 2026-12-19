@@ -60,7 +60,7 @@ jobs:
       - name: Stage public dashboard files only
         run: |
           mkdir _site
-          cp -r assets index.html data-adapter.js app.js operations.js operations.css ops-metrics.js config.js sw.js manifest.webmanifest data*.json form-options.json .nojekyll _site/
+          cp -r assets index.html data-adapter.js app.js operations.js operations.css ops-metrics.js config.js sw.js manifest.webmanifest .nojekyll _site/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

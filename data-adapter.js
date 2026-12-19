@@ -44,8 +44,7 @@
 
     function isSupabaseEnabled(cfg) {
         const c = getConfig(cfg);
-        const backend = String(c.DATA_BACKEND || 'sheets').trim().toLowerCase();
-        return backend === 'supabase' && !!getSupabaseUrl(c) && !!getApiKey(c);
+        return !!getSupabaseUrl(c) && !!getApiKey(c);
     }
 
     function buildHeaders(key, extra) {
