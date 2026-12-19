@@ -10,6 +10,7 @@ const SHEET_ID = '1TZiQfgiVXmXCLorD1BePuH2wEDnUcy_zWTivQSE3fUk';
 const SHEET_NAME = 'Response';
 const DATA_URL = './data.json';
 const LOCAL_CACHE_KEY = 'pg2_data_cache_v1';
+function useSupabase(){ return !!(window.PG2Adapter && window.PG2Adapter.isSupabaseEnabled()); }
 
 
 // Pra-hitung field turunan untuk filter cepat (dipanggil sekali per muat data)
@@ -955,46 +956,86 @@ async function refreshData(forceLive=false, opts={}) {
             if (c && Array.isArray(c.data) && c.data.length && (Date.now()-c.ts) < 7*86400000) paintInterim(normalizeFromJson(c.data), 'local');
         } catch(e) {}
     }
-    // Unit terpasang (spreadsheet Draft Dashboard) ikut disegarkan pada SETIAP refresh —
-    // tombol Refresh, muat/refresh browser, auto-refresh, dan saat kembali online.
-    if(window.PG2_CONFIG && window.PG2_CONFIG.UNITS_SHEET_ID) loadUnits(true).catch(()=>{});
+    // Unit terpasang (Supabase / Draft Dashboard) ikut disegarkan pada refresh.
+    const sbMode = useSupabase();
+    if(!sbMode && window.PG2_CONFIG && window.PG2_CONFIG.UNITS_SHEET_ID) loadUnits(true).catch(()=>{});
     const run = (async () => {
         let data=null, source='empty', note='';
-        // 1) Live Sheets — pada muat pertama tanpa cache lokal, data.json (GitHub, origin
-        //    sama & cepat) diambil paralel dan dipakai dulu bila Sheets lambat (>1,2 dtk),
-        //    lalu ditimpa hasil live begitu tiba. Layar tidak kosong menunggu Google.
-        const livePromise = fetchLiveCSV();
-        let cachePromise = null;
-        if (isFirstLoad && !rawData.length) {
-            cachePromise = fetchGithubCache();
-            const early = await Promise.race([livePromise.then(()=> 'live'), new Promise(r=>setTimeout(()=>r('slow'),1200))]);
-            if (early === 'slow') {
-                const quick = await Promise.race([cachePromise, new Promise(r=>setTimeout(()=>r(null),1500))]);
-                if (quick && quick.length && seq === __refreshSeq && !rawData.length) {
-                    paintInterim(quick, 'github-cache');
+        if (sbMode) {
+            if (opts.syncRefs) {
+                const dsEl=document.getElementById('dataSource');
+                if(dsEl) dsEl.textContent = 'Menyinkronkan referensi…';
+                const sr = await window.PG2Adapter.syncReferenceData();
+                if (!silent) {
+                    if (sr && sr.skipped && sr.reason === 'cooldown') {
+                        showToast(`Data database dimuat ulang (sync referensi baru saja dijalankan, tunggu ${sr.cooldown_remaining_s||30} dtk).`, 'info');
+                    } else if (sr && sr.ok) {
+                        const uCnt = sr.results && sr.results.installed_units ? sr.results.installed_units.count : null;
+                        const mCnt = sr.results && sr.results.master_locations ? sr.results.master_locations.count : null;
+                        const detail = (uCnt!=null && mCnt!=null) ? ` (${uCnt} unit · ${mCnt} lokasi)` : '';
+                        showToast(`Sinkronisasi selesai${detail}.`, 'success');
+                    } else if (sr && sr.partial) {
+                        showToast('Sebagian referensi gagal disinkronkan — data lama tetap dipertahankan.', 'warning');
+                    } else if (sr && sr.networkError) {
+                        showToast('Gagal menghubungi sync referensi — memuat data Supabase terakhir.', 'warning');
+                    } else {
+                        showToast((sr && sr.message) ? sr.message : 'Sync referensi gagal — memuat data Supabase terakhir.', 'warning');
+                    }
                 }
             }
-        }
-        data = await livePromise;
-        // Penjaga respons TERPOTONG: gviz kadang mengembalikan CSV sebagian. Jika jumlah baris live
-        // tiba-tiba < 50% dari yang sudah tampil, jangan langsung timpa — coba lagi (maks. 3×),
-        // baru diterima jika konsisten (berarti data memang dihapus massal di sheet).
-        if (data && data.length && rawData.length >= 20 && data.length < rawData.length * 0.5) {
-            refreshData._short = (refreshData._short || 0) + 1;
-            if (refreshData._short <= 3) {
-                console.warn(`Sheets mengembalikan ${data.length} baris (sebelumnya ${rawData.length}) — dianggap terpotong, coba lagi (${refreshData._short}/3).`);
-                if (seq !== __refreshSeq) return;
-                const dsEl=document.getElementById('dataSource'); if(dsEl) dsEl.textContent = `Live (Sheets) · ${rawData.length} record · respons tidak lengkap, mencoba lagi…`;
-                setTimeout(()=>refreshData(true,{silent:true}), 8000);
-                return;
+            loadUnits(true).catch(()=>{});
+            loadMasterLokasi(!!opts.syncRefs).catch(()=>{});
+            if (opts.syncRefs) loadFormOptions().catch(()=>{});
+            try {
+                const rows = await window.PG2Adapter.fetchReports();
+                if (Array.isArray(rows)) {
+                    data = normalizeFromJson(rows);
+                    source = 'supabase';
+                }
+            } catch (e) {
+                console.warn('Supabase fetchReports gagal:', e && e.message ? e.message : e);
             }
-        } else refreshData._short = 0;
-        if (data && data.length) source='live-sheet';
-        // 2) Cadangan: data.json (cache GitHub)
-        if (!data || !data.length) {
-            const cached = await (cachePromise || fetchGithubCache());
-            if (cached && cached.length) { data = cached; source='github-cache'; }
-            else if (cached && !cached.length && data && !data.length) { data = []; source='empty'; }
+            if (!data && !rawData.length) {
+                const cached = await fetchGithubCache();
+                if (cached && cached.length) { data = cached; source = 'github-cache'; }
+            }
+        } else {
+            // 1) Live Sheets — pada muat pertama tanpa cache lokal, data.json (GitHub, origin
+            //    sama & cepat) diambil paralel dan dipakai dulu bila Sheets lambat (>1,2 dtk),
+            //    lalu ditimpa hasil live begitu tiba. Layar tidak kosong menunggu Google.
+            const livePromise = fetchLiveCSV();
+            let cachePromise = null;
+            if (isFirstLoad && !rawData.length) {
+                cachePromise = fetchGithubCache();
+                const early = await Promise.race([livePromise.then(()=> 'live'), new Promise(r=>setTimeout(()=>r('slow'),1200))]);
+                if (early === 'slow') {
+                    const quick = await Promise.race([cachePromise, new Promise(r=>setTimeout(()=>r(null),1500))]);
+                    if (quick && quick.length && seq === __refreshSeq && !rawData.length) {
+                        paintInterim(quick, 'github-cache');
+                    }
+                }
+            }
+            data = await livePromise;
+            // Penjaga respons TERPOTONG: gviz kadang mengembalikan CSV sebagian. Jika jumlah baris live
+            // tiba-tiba < 50% dari yang sudah tampil, jangan langsung timpa — coba lagi (maks. 3×),
+            // baru diterima jika konsisten (berarti data memang dihapus massal di sheet).
+            if (data && data.length && rawData.length >= 20 && data.length < rawData.length * 0.5) {
+                refreshData._short = (refreshData._short || 0) + 1;
+                if (refreshData._short <= 3) {
+                    console.warn(`Sheets mengembalikan ${data.length} baris (sebelumnya ${rawData.length}) — dianggap terpotong, coba lagi (${refreshData._short}/3).`);
+                    if (seq !== __refreshSeq) return;
+                    const dsEl=document.getElementById('dataSource'); if(dsEl) dsEl.textContent = `Live (Sheets) · ${rawData.length} record · respons tidak lengkap, mencoba lagi…`;
+                    setTimeout(()=>refreshData(true,{silent:true}), 8000);
+                    return;
+                }
+            } else refreshData._short = 0;
+            if (data && data.length) source='live-sheet';
+            // 2) Cadangan: data.json (cache GitHub)
+            if (!data || !data.length) {
+                const cached = await (cachePromise || fetchGithubCache());
+                if (cached && cached.length) { data = cached; source='github-cache'; }
+                else if (cached && !cached.length && data && !data.length) { data = []; source='empty'; }
+            }
         }
         if (seq !== __refreshSeq) return; // sudah ada request yang lebih baru → abaikan
 
@@ -1011,7 +1052,9 @@ async function refreshData(forceLive=false, opts={}) {
                 data = rawData;
             } else {
                 data = []; source = 'error';
-                showToast('Gagal memuat data dari Google Sheets maupun cache GitHub. Periksa koneksi lalu klik Refresh.','error');
+                showToast(sbMode
+                    ? 'Gagal memuat data dari Supabase maupun cache GitHub. Periksa koneksi lalu klik Sync.'
+                    : 'Gagal memuat data dari Google Sheets maupun cache GitHub. Periksa koneksi lalu klik Refresh.','error');
             }
         }
 
@@ -1021,7 +1064,7 @@ async function refreshData(forceLive=false, opts={}) {
         renderQualityBanner();
         // Modal detail kelompok (jenis kerusakan/divisi/unit) sedang terbuka → segarkan daftarnya dengan objek data baru
         try{ const dm=document.getElementById('dmgDetailModal'); if(dm && dm.classList.contains('show') && openGroupDetail._cfg){ const pg=openGroupDetail._page, lf=openGroupDetail._lf, sc=dm.querySelector('.modal'), st=sc?sc.scrollTop:0; openGroupDetail(openGroupDetail._cfg); openGroupDetail._page=pg||1; openGroupDetail._lf=lf||'all'; renderGroupDetailList(); if(sc) sc.scrollTop=st; } }catch(e){}
-        if (source==='live-sheet' || source==='github-cache') {
+        if (source==='supabase' || source==='live-sheet' || source==='github-cache') {
             // Simpan di latar (idle) tanpa field turunan agar cache kecil & parse cepat
             const persist = () => { try {
                 const slim = data.map(d=>{ const o={}; for(const k in d){ if(!k.startsWith('__') || k==='__row' || k==='__rawTs' || k==='__rawDamage') o[k]=d[k]; } return o; });
@@ -1033,14 +1076,14 @@ async function refreshData(forceLive=false, opts={}) {
         if(syncEl && source!=='stale' && source!=='error')
             syncEl.textContent = new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
         const srcLabel = {
-            'live-sheet':'Live (Sheets)','github-cache':'Sync GitHub (cadangan)',
+            'supabase':'Live (Supabase)','live-sheet':'Live (Sheets)','github-cache':'Sync GitHub (cadangan)',
             'demo':'Data Demo','empty':'Tidak ada data','stale':'Offline','error':'Gagal memuat'
         }[source];
         const dsEl=document.getElementById('dataSource');
         if(dsEl) dsEl.textContent = `${srcLabel} · ${data.length} record${note?' · '+note:''}`;
         const dot=document.getElementById('dataSourceDot');
         if(dot) dot.className = 'w-2 h-2 rounded-full pulse-dot '+(
-            source==='live-sheet'?'bg-green-500':
+            (source==='supabase'||source==='live-sheet')?'bg-green-500':
             source==='github-cache'?'bg-sky-500':
             source==='demo'?'bg-amber-500':
             (source==='stale'||source==='error')?'bg-red-500':'bg-slate-400');
@@ -1410,7 +1453,7 @@ function renderActiveChips() {
     if (!chips.length) { container.innerHTML = ''; return; }
     container.innerHTML = chips.map((c,i)=>
         `<span class="inline-flex items-center gap-1 bg-sky-50 text-sky-700 text-xs px-2 py-1 rounded-full">
-            ${c.label}
+            ${escapeHtml(c.label)}
             <button onclick="window.__chipAction(${i})" class="chip-x hover:text-sky-900" title="Hapus filter ini" aria-label="Hapus filter"><i class="fas fa-times text-[9px]"></i></button>
         </span>`
     ).join('') + `<button onclick="clearAllFilters()" class="chip-reset text-xs text-slate-500 hover:text-red-600 font-medium">Reset semua</button>`;
@@ -3596,6 +3639,11 @@ function initWriteSetup(){
     const banner = document.getElementById('writeSetupBanner');
     const settingsBtn = document.getElementById('settingsBtn');
     if(!banner) return;
+    if(useSupabase()){
+        banner.classList.add('hidden');
+        if(settingsBtn) settingsBtn.classList.add('hidden');
+        return;
+    }
     const globalUrl = getGlobalWriteUrl();
     const userUrl = getUserWriteUrl();
     const dismissed = localStorage.getItem(DISMISS_KEY) === '1';
@@ -3702,6 +3750,7 @@ function saveSetup(){
 }
 
 function requireWriteEndpoint(){
+    if(useSupabase()) return true;
     if(getWriteUrl()) return true;
     showToast('Belum ada endpoint write. Silakan konfigurasi lewat Setup.','warning');
     openSetupModal();
@@ -3711,11 +3760,21 @@ function requireWriteEndpoint(){
 function setEditMode(mode){
     document.getElementById('editMode').value = mode;
     const isCreate = mode==='create';
+    const sbMode = useSupabase();
     document.getElementById('editModalTitle').textContent = isCreate ? 'Tambah Laporan Baru' : 'Edit Laporan';
     document.getElementById('editModalIcon').className = isCreate ? 'fas fa-plus-circle text-emerald-600 mr-2' : 'fas fa-pen-to-square text-sky-600 mr-2';
-    document.getElementById('createHint').classList.toggle('hidden', !isCreate);
+    const hint = document.getElementById('createHint');
+    if(hint){
+        hint.classList.toggle('hidden', !isCreate);
+        if(isCreate && sbMode){
+            hint.innerHTML = '<i class="fas fa-circle-info text-emerald-600 mr-1"></i>Laporan akan disimpan ke database <b>Supabase</b>. Kolom bertanda <span class="text-red-500">*</span> wajib. Angka (kode, nomor PR) ditulis <b>tanpa titik/koma</b>.';
+        } else if(isCreate){
+            hint.innerHTML = '<i class="fas fa-circle-info text-emerald-600 mr-1"></i>Laporan akan ditambahkan sebagai baris baru di sheet <b>Response</b>. Kolom bertanda <span class="text-red-500">*</span> wajib — sama dengan Google Form. Angka (kode, nomor PR) ditulis <b>tanpa titik/koma</b>.';
+        }
+    }
     const btn = document.getElementById('editSaveBtn');
-    btn.innerHTML = isCreate ? '<i class="fas fa-paper-plane mr-1"></i>Simpan ke Spreadsheet' : '<i class="fas fa-save mr-1"></i>Simpan ke Spreadsheet';
+    const target = sbMode ? 'Database' : 'Spreadsheet';
+    btn.innerHTML = isCreate ? `<i class="fas fa-paper-plane mr-1"></i>Simpan ke ${target}` : `<i class="fas fa-save mr-1"></i>Simpan ke ${target}`;
     btn.className = 'px-4 py-2 rounded-lg text-xs font-semibold text-white ' + (isCreate ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-sky-600 hover:bg-sky-700');
 }
 
@@ -3773,23 +3832,32 @@ let masterLokasi = null; let __masterPromise = null;
 const MASTER_CACHE_KEY = 'pg2_master_lokasi_v1';
 const WIL_DIVISI = {AW08:'PG2',AW09:'PG2',AW11:'FM4',AW12:'FM4',AW14:'OP2',AW15:'OP2'}; // AW10/AW13 = perbatasan → pakai blok
 async function loadMasterLokasi(force=false){
-    const cfg=window.PG2_CONFIG||{}; if(!cfg.UNITS_SHEET_ID || !cfg.MASTER_LOKASI_GID) return null;
+    const cfg=window.PG2_CONFIG||{};
+    const sbMode = useSupabase();
+    if(!sbMode && (!cfg.UNITS_SHEET_ID || !cfg.MASTER_LOKASI_GID)) return null;
     if(masterLokasi && !force) return masterLokasi;
     if(__masterPromise) return __masterPromise;
-    try{ const c=JSON.parse(localStorage.getItem(MASTER_CACHE_KEY)||'null'); if(c && c.map && (Date.now()-c.ts)<24*3600*1000){ masterLokasi=c.map; return masterLokasi; } }catch(e){}
+    if(!force){
+        try{ const c=JSON.parse(localStorage.getItem(MASTER_CACHE_KEY)||'null'); if(c && c.map && (Date.now()-c.ts)<24*3600*1000){ masterLokasi=c.map; return masterLokasi; } }catch(e){}
+    }
     __masterPromise=(async()=>{
         try{
-            const url=`https://docs.google.com/spreadsheets/d/${cfg.UNITS_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${encodeURIComponent(cfg.MASTER_LOKASI_GID)}&t=${Date.now()}`;
-            const ctrl=new AbortController(); const tid=setTimeout(()=>ctrl.abort(),12000);
-            const res=await fetch(url,{signal:ctrl.signal,cache:'no-store'}); clearTimeout(tid);
-            if(!res.ok) throw new Error('HTTP '+res.status);
-            const rows=parseCSV(await res.text()); if(!rows.length) throw new Error('kosong');
-            const hdr=rows[0].map(h=>String(h||'').trim().toLowerCase());
-            const iW=hdr.findIndex(h=>/plantation|wil/.test(h)), iL=hdr.findIndex(h=>h==='lokasi');
-            if(iW<0||iL<0) throw new Error('kolom tidak dikenal');
-            const map={};
-            for(let i=1;i<rows.length;i++){ const l=lokKey(rows[i][iL]||''), w=String(rows[i][iW]||'').trim().toUpperCase(); if(l && w) map[l]=w; }
-            if(!Object.keys(map).length) throw new Error('kosong');
+            let map=null;
+            if(sbMode){
+                map = await window.PG2Adapter.fetchMasterLocations();
+            } else {
+                const url=`https://docs.google.com/spreadsheets/d/${cfg.UNITS_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${encodeURIComponent(cfg.MASTER_LOKASI_GID)}&t=${Date.now()}`;
+                const ctrl=new AbortController(); const tid=setTimeout(()=>ctrl.abort(),12000);
+                const res=await fetch(url,{signal:ctrl.signal,cache:'no-store'}); clearTimeout(tid);
+                if(!res.ok) throw new Error('HTTP '+res.status);
+                const rows=parseCSV(await res.text()); if(!rows.length) throw new Error('kosong');
+                const hdr=rows[0].map(h=>String(h||'').trim().toLowerCase());
+                const iW=hdr.findIndex(h=>/plantation|wil/.test(h)), iL=hdr.findIndex(h=>h==='lokasi');
+                if(iW<0||iL<0) throw new Error('kolom tidak dikenal');
+                map={};
+                for(let i=1;i<rows.length;i++){ const l=lokKey(rows[i][iL]||''), w=String(rows[i][iW]||'').trim().toUpperCase(); if(l && w) map[l]=w; }
+            }
+            if(!map || !Object.keys(map).length) throw new Error('kosong');
             masterLokasi=map; try{ localStorage.setItem(MASTER_CACHE_KEY, JSON.stringify({ts:Date.now(),map})); }catch(e){}
         }catch(e){ console.warn('Master lokasi: gagal memuat —', e.message); }
         finally{ __masterPromise=null; }
@@ -3814,13 +3882,14 @@ function guessDivisi(lok){
 }
 async function loadUnits(force=false){
     const cfg = window.PG2_CONFIG||{};
-    if(!cfg.UNITS_SHEET_ID) return null;
+    const sbMode = useSupabase();
+    if(!sbMode && !cfg.UNITS_SHEET_ID) return null;
     if(unitsByLokasi && !force) return unitsByLokasi;
     if(__unitsPromise) return __unitsPromise; // sudah ada permintaan berjalan → pakai itu
-    // 1) cache lokal (instan), 2) segarkan dari Sheets di latar belakang
+    // 1) cache lokal (instan), 2) segarkan di latar belakang
     if(!unitsByLokasi){
         try{ const c=JSON.parse(localStorage.getItem(UNITS_CACHE_KEY)||'null');
-            if(c && c.map && Object.keys(c.map).length){ unitsByLokasi=c.map; Object.values(unitsByLokasi).forEach(u=>{ if(u.tanggal) u.tanggal=new Date(u.tanggal); }); unitsMeta={loadedAt:c.ts,count:Object.keys(c.map).length,source:'cache'}; }
+            if(c && c.map && Object.keys(c.map).length){ unitsByLokasi=c.map; Object.values(unitsByLokasi).forEach(u=>{ if(u.tanggal) u.tanggal=parseDate(u.tanggal)||new Date(u.tanggal); }); unitsMeta={loadedAt:c.ts,count:Object.keys(c.map).length,source:'cache'}; }
         }catch(e){}
     }
     const fresh = (Date.now()-unitsMeta.loadedAt) < 6*3600*1000; // segar < 6 jam
@@ -3828,13 +3897,20 @@ async function loadUnits(force=false){
     loadMasterLokasi().catch(()=>{});
     __unitsPromise = (async()=>{
         try{
-            const url=`https://docs.google.com/spreadsheets/d/${cfg.UNITS_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${encodeURIComponent(cfg.UNITS_SHEET_GID||'0')}&t=${Date.now()}`;
-            const ctrl=new AbortController(); const tid=setTimeout(()=>ctrl.abort(),12000);
-            const res=await fetch(url,{signal:ctrl.signal,cache:'no-store'}); clearTimeout(tid);
-            if(!res.ok) throw new Error('HTTP '+res.status);
-            const txt=await res.text(); if(txt.length<30 || /^<!doctype|^<html/i.test(txt.trim())) throw new Error('bukan CSV');
-            const map=parseUnitsCSV(txt); if(!map || !Object.keys(map).length) throw new Error('kosong');
-            unitsByLokasi=map; unitsMeta={loadedAt:Date.now(),count:Object.keys(map).length,source:'live',error:null};
+            let map=null;
+            if(sbMode){
+                map = await window.PG2Adapter.fetchInstalledUnits();
+                if(map) Object.values(map).forEach(u=>{ if(u.tanggal) u.tanggal=parseDate(u.tanggal)||null; });
+            } else {
+                const url=`https://docs.google.com/spreadsheets/d/${cfg.UNITS_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${encodeURIComponent(cfg.UNITS_SHEET_GID||'0')}&t=${Date.now()}`;
+                const ctrl=new AbortController(); const tid=setTimeout(()=>ctrl.abort(),12000);
+                const res=await fetch(url,{signal:ctrl.signal,cache:'no-store'}); clearTimeout(tid);
+                if(!res.ok) throw new Error('HTTP '+res.status);
+                const txt=await res.text(); if(txt.length<30 || /^<!doctype|^<html/i.test(txt.trim())) throw new Error('bukan CSV');
+                map=parseUnitsCSV(txt);
+            }
+            if(!map || !Object.keys(map).length) throw new Error('kosong');
+            unitsByLokasi=map; unitsMeta={loadedAt:Date.now(),count:Object.keys(map).length,source:sbMode?'supabase':'live',error:null};
             if(rawData && rawData.length){ validateAll(rawData); renderQualityBanner(); } // isu "unit terpasang" butuh data unit
             try{ localStorage.setItem(UNITS_CACHE_KEY, JSON.stringify({ts:Date.now(), map})); }catch(e){}
             fillDatalists();
@@ -4142,15 +4218,20 @@ function setAsset(asset, opts={}){
 // Isi <select> dari daftar form; nilai lama yang tidak ada di daftar (data historis) tetap
 // ditampilkan sebagai opsi agar edit tidak diam-diam mengubah data.
 async function loadFormOptions(){
-    try{
-        const r = await fetch('form-options.json?t='+Math.floor(Date.now()/600000), {cache:'no-cache'});
-        if(!r.ok) return;
-        const j = await r.json();
-        if(!j || !j.options) return;
-        Object.entries(j.options).forEach(([k,v])=>{ if(Array.isArray(v) && v.length && FORM_OPTIONS[k]) FORM_OPTIONS[k]=v; });
-        window.__formOptionsAt = j.fetchedAt;
-        if(rawData && rawData.length){ validateAll(rawData); renderQualityBanner(); }
-    }catch(e){}
+    let j = null;
+    if(useSupabase()){
+        try{ j = await window.PG2Adapter.fetchFormOptions(); }catch(e){ j = null; }
+    }
+    if(!j){
+        try{
+            const r = await fetch('form-options.json?t='+Math.floor(Date.now()/600000), {cache:'no-cache'});
+            if(r.ok) j = await r.json();
+        }catch(e){}
+    }
+    if(!j || !j.options) return;
+    Object.entries(j.options).forEach(([k,v])=>{ if(Array.isArray(v) && v.length && FORM_OPTIONS[k]) FORM_OPTIONS[k]=v; });
+    window.__formOptionsAt = j.fetchedAt;
+    if(rawData && rawData.length){ validateAll(rawData); renderQualityBanner(); }
 }
 function fillSelect(id, options, current, emptyLabel){
     const el=document.getElementById(id); if(!el) return;
@@ -4276,10 +4357,40 @@ async function submitCreate(){
         }
     }
     if(submitCreate._dupConfirmed) payload.allowDuplicate = true;
-    setStatus('Menambahkan ke spreadsheet…');
+    const sbMode = useSupabase();
+    setStatus(sbMode ? 'Menyimpan ke database…' : 'Menambahkan ke spreadsheet…');
     btn.disabled=true; window.__writeBusy=true;
     if(submitCreate._opId) payload.opId = submitCreate._opId; // "Coba lagi" memakai opId yang sama → tidak dobel
+    else if(sbMode){ payload.opId = window.PG2Adapter.newOpId(); submitCreate._opId = payload.opId; }
     try{
+        if(sbMode){
+            const sbRes = await window.PG2Adapter.createReport(null, payload);
+            if(!sbRes || !sbRes.ok){
+                if(sbRes && sbRes.code === 'duplicate' && sbRes.existing){
+                    const ex = window.PG2Adapter.mapReportRow(sbRes.existing);
+                    const exIdx = rawData.findIndex(x => x.id && x.id === ex.id);
+                    submitCreate._opId = null;
+                    btn.disabled=false;
+                    msg.innerHTML=`<div class="text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
+                        <div class="font-semibold"><i class="fas fa-clone mr-1"></i>Laporan serupa sudah ada di database:</div>
+                        <div class="text-[11px] my-1">${escapeHtml(ex.lokasi)} · ${escapeHtml(ex.damageType)} · ${escapeHtml(ex.keterangan||'-')}</div>
+                        <div class="flex flex-wrap gap-1.5">
+                            ${exIdx>=0?`<button type="button" onclick="closeModal('editModal');openEditModalRaw(${exIdx})" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold"><i class="fas fa-pen mr-1"></i>Edit laporan yang ada</button>`:''}
+                            <button type="button" onclick="submitCreate._dupConfirmed=true;submitCreate()" class="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-semibold"><i class="fas fa-plus mr-1"></i>Tetap tambah sebagai laporan baru</button>
+                        </div></div>`;
+                    return;
+                }
+                throw new Error((sbRes && sbRes.message) || 'Gagal menyimpan laporan ke database.');
+            }
+            submitCreate._opId = null; submitCreate._dupConfirmed = false;
+            const created = normalizeFromJson([window.PG2Adapter.mapReportRow(sbRes.row)])[0];
+            revalidateAfterWrite(created);
+            if(!rawData.some(x => x.id && x.id === created.id)) rawData.unshift(indexRecords([created])[0]);
+            closeModal('editModal');
+            showToast(sbRes.idempotent ? 'Laporan sudah tersimpan sebelumnya (tidak diduplikasi).' : 'Laporan tersimpan di database.', sbRes.idempotent ? 'info' : 'success');
+            applyFilters(); renderQualityBanner();
+            return;
+        }
         let res;
         try {
             res = await callWriteProxy(payload, {onStatus:setStatus});
@@ -4368,6 +4479,7 @@ function openEditModalRaw(rawi){
             <div class="mt-1.5 text-[10.5px] text-amber-700">Nilai angka yang salah format sudah dinormalkan di form. ${fixable.length?`<button type="button" onclick="applyUnitToForm(findUnit(document.getElementById('f_lokasi').value), true); renderLokasiInfo(document.getElementById('f_lokasi').value, true)" class="ml-1 px-2 py-0.5 rounded bg-amber-600 text-white font-semibold">Samakan dengan unit terpasang</button>`:''} Klik <b>Simpan</b> untuk menulis perbaikan ke spreadsheet.</div></div>`;
     }
     openEditModalRaw._snapshot = JSON.stringify(_fieldsOf(d)); openEditModalRaw._conflictChecked = false;
+    openEditModalRaw._expectedUpdatedAt = d.updatedAt || null;
     document.getElementById('editSaveBtn').disabled=false;
     const li=document.getElementById('lokasiUnitInfo'); if(li) li.innerHTML='';
     loadUnits().then(()=>{ if(document.getElementById('editMode').value==='update') renderLokasiInfo(document.getElementById('f_lokasi').value, true); });
@@ -4550,6 +4662,52 @@ async function submitEdit(){
     const setStatus = t => { msg.innerHTML=`<span class="text-sky-600"><i class="fas fa-spinner spin mr-1"></i>${escapeHtml(t)}</span>`; };
     if(window.__writeBusy) return;
     btn.disabled=true;
+    const sbMode = useSupabase();
+    if(sbMode){
+        if(!d.id){
+            btn.disabled=false;
+            msg.innerHTML=_writeFailHtml(new Error('ID laporan tidak ditemukan. Klik Sync lalu coba lagi.'));
+            return;
+        }
+        setStatus('Menyimpan ke database…'); window.__writeBusy=true;
+        try{
+            const sbRes = await window.PG2Adapter.updateReport(null, d.id, openEditModalRaw._expectedUpdatedAt || d.updatedAt || null, payload);
+            if(!sbRes || !sbRes.ok){
+                if(sbRes && sbRes.code === 'not_found'){
+                    btn.disabled=false;
+                    msg.innerHTML=`<div class="text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"><i class="fas fa-circle-exclamation mr-1"></i>${escapeHtml(sbRes.message||'Laporan tidak ditemukan.')} <button type="button" onclick="closeModal('editModal');refreshData(true)" class="ml-1 px-2 py-0.5 rounded bg-slate-900 text-white font-semibold">Sync data</button></div>`;
+                    return;
+                }
+                if(sbRes && sbRes.code === 'conflict' && sbRes.current){
+                    const freshObj = normalizeFromJson([window.PG2Adapter.mapReportRow(sbRes.current)])[0];
+                    const a = JSON.parse(openEditModalRaw._snapshot||'{}'), b = _fieldsOf(freshObj);
+                    const diffs = _EDIT_FIELDS.filter(f=>a[f]!==undefined && a[f]!==b[f]).map(f=>({f,label:_FIELD_LABEL[f],was:a[f],now:b[f]}));
+                    window.__conflictFresh = freshObj;
+                    openEditModalRaw._expectedUpdatedAt = freshObj.updatedAt || null;
+                    btn.disabled=false;
+                    msg.innerHTML=`<div class="text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
+                        <div class="font-semibold"><i class="fas fa-code-compare mr-1"></i>Laporan ini sudah diubah dari perangkat lain:</div>
+                        <ul class="list-disc ml-4 my-1">${diffs.map(x=>`<li><b>${x.label}</b>: "${escapeHtml(x.was||'kosong')}" → "${escapeHtml(x.now||'kosong')}"</li>`).join('')||'<li>Versi server lebih baru.</li>'}</ul>
+                        <div class="flex flex-wrap gap-1.5 mt-1.5">
+                            <button type="button" onclick="(function(){ const s=window.__conflictFresh; if(!s) return; rawData[${rawi}]=indexRecords([s])[0]; validateRecord(rawData[${rawi}]); applyFilters(); openEditModalRaw(${rawi}); showToast('Form dimuat ulang dengan nilai terbaru dari database.','info'); })()" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-semibold"><i class="fas fa-rotate mr-1"></i>Muat nilai terbaru</button>
+                            <button type="button" onclick="submitEdit()" class="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-semibold"><i class="fas fa-pen mr-1"></i>Tetap simpan (timpa)</button>
+                        </div></div>`;
+                    return;
+                }
+                throw new Error((sbRes && sbRes.message) || 'Gagal menyimpan perubahan ke database.');
+            }
+            const updatedObj = normalizeFromJson([window.PG2Adapter.mapReportRow(sbRes.row)])[0];
+            rawData[rawi] = indexRecords([revalidateAfterWrite(updatedObj)])[0];
+            closeModal('editModal');
+            showToast('Perubahan tersimpan di database.','success');
+            applyFilters(); renderQualityBanner();
+            return;
+        }catch(e){
+            msg.innerHTML=_writeFailHtml(e, e.uncertain?'submitEdit()':null);
+            btn.disabled=false;
+            return;
+        } finally { window.__writeBusy=false; }
+    }
     if(!openEditModalRaw._conflictChecked){
         setStatus('Memeriksa perubahan terbaru di spreadsheet…');
         let conflict=null; try{ conflict = await detectEditConflict(d); }catch(e){}
@@ -4601,8 +4759,7 @@ async function submitEdit(){
             sparepart:payload.sparepart, prNumber:payload.prNumber, pic:payload.pic,
         });
         if(payload.tanggalInspeksi){
-            const [y,m,day]=payload.tanggalInspeksi.split('-').map(Number);
-            const t=new Date(y, m-1, day, 12, 0, 0);
+            const t=new Date(payload.tanggalInspeksi+'T12:00:00+07:00');
             upd.tanggalInspeksi=payload.tanggalInspeksi;
             upd.timestamp=t.toISOString();
         }
@@ -4647,8 +4804,33 @@ async function submitDelete(){
     const msg=document.getElementById('delMsg');
     const btn=document.getElementById('delConfirmBtn');
     const setStatus = t => { msg.innerHTML=`<span class="text-red-600"><i class="fas fa-spinner spin mr-1"></i>${escapeHtml(t)}</span>`; };
-    setStatus('Memeriksa baris di spreadsheet…');
     btn.disabled=true;
+    if(useSupabase()){
+        if(!d.id){
+            msg.innerHTML=_writeFailHtml(new Error('ID laporan tidak ditemukan. Klik Sync lalu coba lagi.'));
+            btn.disabled=false; window.__writeBusy=false; return;
+        }
+        setStatus('Menghapus dari database…');
+        try{
+            const sbRes = await window.PG2Adapter.deleteReport(null, d.id, d.updatedAt || null);
+            if(!sbRes || !sbRes.ok){
+                if(sbRes && (sbRes.code === 'conflict' || sbRes.code === 'not_found')){
+                    msg.innerHTML=`<span class="text-red-600"><i class="fas fa-triangle-exclamation mr-1"></i>${escapeHtml(sbRes.message||'Laporan sudah berubah.')}</span> <button type="button" onclick="closeModal('deleteModal');refreshData(true)" class="ml-2 px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-semibold">Sync</button>`;
+                    btn.disabled=false; return;
+                }
+                throw new Error((sbRes && sbRes.message) || 'Gagal menghapus laporan dari database.');
+            }
+            closeModal('deleteModal');
+            showToast('Laporan dihapus dari database.','success');
+            rawData.splice(rawi,1);
+            applyFilters(); renderQualityBanner();
+            return;
+        }catch(e){
+            msg.innerHTML=_writeFailHtml(e, e.uncertain?'submitDelete()':null);
+            btn.disabled=false; return;
+        }finally{ window.__writeBusy=false; }
+    }
+    setStatus('Memeriksa baris di spreadsheet…');
     submitDelete._opId = submitDelete._opKey===rawi ? submitDelete._opId : null; submitDelete._opKey = rawi;
     let liveRow = sheetRow?parseInt(sheetRow):null;
     try{
@@ -4736,8 +4918,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     // Setup banner edit/hapus
     initWriteSetup();
     loadFormOptions(); // sinkron pilihan dropdown dengan Google Form (latar belakang)
-    // Cek versi write-proxy di latar belakang: peringatkan bila kode lama masih terpasang
+    // Cek versi write-proxy di latar belakang (hanya untuk backend Google Sheets)
     (async()=>{
+        if(useSupabase()) return;
         const u=getWriteUrl(); if(!u) return;
         try{
             const r=await fetch(u+'?action=check',{redirect:'follow'}); const t=(await r.text()).trim();

@@ -1,15 +1,16 @@
 // PG2 Dashboard service worker — network-first with robust cache-busting
-const CACHE = 'pg2-dashboard-v72';
+const CACHE = 'pg2-dashboard-v73';
 const CACHE_PREFIX = 'pg2-dashboard-v';
 const ASSETS = [
   './',
   './index.html',
-  './app.js?v=72',
-  './operations.js?v=72',
-  './ops-metrics.js?v=72',
-  './operations.css?v=72',
-  './config.js?v=72',
-  './assets/tailwind.css?v=72',
+  './data-adapter.js?v=73',
+  './app.js?v=73',
+  './operations.js?v=73',
+  './ops-metrics.js?v=73',
+  './operations.css?v=73',
+  './config.js?v=73',
+  './assets/tailwind.css?v=73',
   './manifest.webmanifest',
   './assets/icon.svg',
   './assets/icon-maskable.svg',
@@ -49,6 +50,9 @@ self.addEventListener('fetch', e => {
 
   // Jangan intercept request ke Google Sheets (export CSV)
   if (url.hostname === 'docs.google.com') return;
+
+  // Jangan intercept request API / RPC / Edge Function Supabase
+  if (url.hostname.endsWith('.supabase.co')) return;
 
   // Cache hanya resource aplikasi sendiri. Request bertimestamp adalah data segar;
   // menyimpan setiap timestamp akan membuat Cache Storage terus membesar.
