@@ -7,6 +7,6 @@
   "scripts": {
     "fetch": "node scripts/fetch-data.js",
     "build:css": "npx tailwindcss@3.4.17 -c scripts/tailwind.config.js -i scripts/tailwind.input.css -o assets/tailwind.css --minify",
-    "test": "node --check app.js && node --check operations.js && node --check sw.js && node --test tests/*.test.js"
+    "test": "node --check data-adapter.js && node --check app.js && node --check operations.js && node --check sw.js && node --test tests/*.test.js"
   }
 }

@@ -1,5 +1,5 @@
 /**
- * PG2 Irrigation Dashboard — Write Proxy  (v9 — anti-duplikat create di server; tolak baris ambigu; + kolom PIC; idempoten via opId, tulis batch, tahan retry)
+ * PG2 Irrigation Dashboard — Write Proxy  (v11 — anti-duplikat create di server; tolak baris ambigu; + kolom PIC; idempoten via opId, tulis batch, tahan retry)
  * -----------------------------------------------------------
  * Web App Apps Script yang menerima perintah EDIT/DELETE dari dashboard
  * statis (GitHub Pages) dan menerapkannya ke Google Spreadsheet sumber.

@@ -16,13 +16,14 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="preconnect" href="https://docs.google.com" crossorigin>
-    <link rel="stylesheet" href="assets/tailwind.css?v=72">
+    <link rel="stylesheet" href="assets/tailwind.css?v=73">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- Konfigurasi situs (edit config.js untuk mengaktifkan fitur global seperti edit/hapus) -->
-    <script>window.APP_VERSION="v72";</script>
-    <script src="config.js?v=72"></script>
+    <script>window.APP_VERSION="v73";</script>
+    <script src="config.js?v=73"></script>
+    <script src="data-adapter.js?v=73"></script>
     <style>
         *{font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased}
         /* Tailwind kini dikompilasi statis (assets/tailwind.css) dan dimuat SEBELUM blok ini; pastikan .hidden selalu menang atas display kelas kustom (.chip, .status-badge, dll.) */
@@ -217,7 +218,7 @@
         .dcard .dc-v{font-size:12px;color:#334155}
         .dcard .dc-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-top:8px}
     </style>
-    <link rel="stylesheet" href="operations.css?v=72">
+    <link rel="stylesheet" href="operations.css?v=73">
 </head>
 <body>
     <!-- Header -->
@@ -254,7 +255,7 @@
                         <i class="fas fa-plus text-[11px]"></i>
                         <span class="hidden sm:inline">Tambah Laporan</span>
                     </button>
-                    <button onclick="refreshData(true)" title="Sinkronkan data dari Google Sheets sekarang" class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition shadow-sm">
+                    <button onclick="refreshData(true,{syncRefs:true})" title="Sinkronkan data & referensi terbaru" class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition shadow-sm">
                         <i class="fas fa-sync-alt text-[11px]" id="refreshIcon"></i>
                         <span class="hidden sm:inline">Sync</span>
                     </button>
@@ -267,7 +268,7 @@
         <div class="sidebar-brand">
             <div class="sidebar-brand-mark"><img src="assets/logo-white-192.png" alt=""></div>
             <div class="sidebar-brand-copy"><span>PG2 IRRIGATION</span><strong>Maintenance</strong></div>
-            <span class="sidebar-version">v72</span>
+            <span class="sidebar-version">v73</span>
         </div>
         <nav id="sidebarNav" aria-label="Menu desktop">
             <section class="sidebar-group">
@@ -1097,9 +1098,9 @@
     </div>
 
     <button hidden id="exitPresentation" onclick="Operations.present()">Keluar presentasi · Esc</button>
-    <script src="ops-metrics.js?v=72"></script>
-    <script src="app.js?v=72"></script>
-    <script src="operations.js?v=72"></script>
+    <script src="ops-metrics.js?v=73"></script>
+    <script src="app.js?v=73"></script>
+    <script src="operations.js?v=73"></script>
     <script>
         // Bersihkan cache HTTP browser lama + service worker lama agar
         // user selalu dapat versi terbaru tanpa perlu Ctrl+Shift+R.
@@ -1110,7 +1111,7 @@
             // Hapus semua CacheStorage bernama lama (v1, v2, v3) sekali saja.
             if ('caches' in window) {
                 caches.keys().then(keys => Promise.all(
-                    keys.filter(k => k.startsWith('pg2-dashboard-') && k !== 'pg2-dashboard-v72').map(k => caches.delete(k))
+                    keys.filter(k => k.startsWith('pg2-dashboard-') && k !== 'pg2-dashboard-v73').map(k => caches.delete(k))
                 )).catch(()=>{});
             }
             if (!('serviceWorker' in navigator)) return;

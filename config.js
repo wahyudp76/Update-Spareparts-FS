@@ -13,9 +13,17 @@
 // Setelah diisi, fitur edit/hapus akan AKTIF OTOMATIS untuk SEMUA
 // orang yang membuka dashboard di device manapun tanpa setup apapun.
 // Biarkan kosong ('') untuk menonaktifkan (mode read-only).
+// Backend aktif: 'supabase' (default) atau 'sheets' (fallback cepat ke alur lama).
+// CATATAN: Jangan pernah menaruh service_role / secret key di file ini!
+// Publishable key aman untuk browser karena akses dilindungi RLS & RPC.
 // ============================================================
 window.PG2_CONFIG = {
-    // URL Web App Apps Script untuk write-proxy edit/hapus.
+    DATA_BACKEND: 'supabase',
+    SUPABASE_URL: 'https://vvbxvpbczxygcdqqpjgr.supabase.co',
+    SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_r74XT1VNOUhBYggwLqOhxQ_aXdABlMq',
+    SYNC_FUNCTION_URL: 'https://vvbxvpbczxygcdqqpjgr.supabase.co/functions/v1/sync-reference-data',
+
+    // Fallback Google Sheets / Apps Script (aktif bila DATA_BACKEND diubah ke 'sheets').
     WRITE_URL: 'https://script.google.com/macros/s/AKfycbwPvNK2MA5VzE3fiw-1mJpDPl8eVn0cGvpOQNER7sw1t98Co5xdwonTGHL244HI3Ut8yA/exec',
 
     // Spreadsheet "Unit Terpasang" (Draft Dashboard): dipakai untuk mengisi otomatis
