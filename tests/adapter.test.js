@@ -1,11 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const A = require('../data-adapter');
 
+const ROOT = join(__dirname, '..');
 const BASE_CFG = {
-  DATA_BACKEND: 'supabase',
   SUPABASE_URL: 'https://vvbxvpbczxygcdqqpjgr.supabase.co/',
   SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_testKey123',
   SYNC_FUNCTION_URL: 'https://vvbxvpbczxygcdqqpjgr.supabase.co/functions/v1/sync-reference-data',
@@ -32,11 +32,11 @@ test('buildHeaders sends apikey only for publishable keys and adds Bearer for JW
   assert.equal(legacy.Authorization, `Bearer ${jwt}`);
 });
 
-test('isSupabaseEnabled honors backend toggle and required config', () => {
+test('isSupabaseEnabled requires Supabase URL and API key', () => {
   assert.equal(A.isSupabaseEnabled(BASE_CFG), true);
-  assert.equal(A.isSupabaseEnabled({ ...BASE_CFG, DATA_BACKEND: 'sheets' }), false);
   assert.equal(A.isSupabaseEnabled({ ...BASE_CFG, SUPABASE_PUBLISHABLE_KEY: '' }), false);
-  assert.equal(A.isSupabaseEnabled({ DATA_BACKEND: 'supabase', SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'legacy-key' }), true);
+  assert.equal(A.isSupabaseEnabled({ ...BASE_CFG, SUPABASE_URL: '' }), false);
+  assert.equal(A.isSupabaseEnabled({ SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'legacy-key' }), true);
   assert.equal(A.getSupabaseUrl(BASE_CFG), 'https://vvbxvpbczxygcdqqpjgr.supabase.co');
 });
 
@@ -197,20 +197,40 @@ test('createReport flags network failures as uncertain and syncReferenceData han
   assert.equal(cd.cooldown_remaining_s, 12);
 });
 
-test('frontend wiring includes data-adapter, Supabase SW bypass, manifest theme, and escaped filter chips', () => {
-  const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
-  const sw = readFileSync(join(__dirname, '..', 'sw.js'), 'utf8');
-  const app = readFileSync(join(__dirname, '..', 'app.js'), 'utf8');
-  const manifest = JSON.parse(readFileSync(join(__dirname, '..', 'manifest.webmanifest'), 'utf8'));
-  const deploy = readFileSync(join(__dirname, '..', '.github', 'workflows', 'deploy.yml'), 'utf8');
+test('frontend wiring uses Supabase only and legacy Google Sheets/Apps Script artifacts are removed', () => {
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+  const sw = readFileSync(join(ROOT, 'sw.js'), 'utf8');
+  const app = readFileSync(join(ROOT, 'app.js'), 'utf8');
+  const ops = readFileSync(join(ROOT, 'operations.js'), 'utf8');
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'manifest.webmanifest'), 'utf8'));
+  const deploy = readFileSync(join(ROOT, '.github/workflows/deploy.yml'), 'utf8');
 
-  assert.match(html, /data-adapter\.js\?v=73/);
-  assert.match(sw, /\.\/data-adapter\.js\?v=73/);
+  assert.match(html, /data-adapter\.js\?v=74/);
+  assert.match(sw, /\.\/data-adapter\.js\?v=74/);
   assert.match(sw, /\.supabase\.co/);
+  assert.doesNotMatch(sw, /script\.google\.com|docs\.google\.com/);
+  assert.doesNotMatch(html, /writeSetupBanner|setupModal|settingsBtn|editSheetRow|delSheetRow/);
+  assert.doesNotMatch(app, /getWriteUrl|callWriteProxy|fetchLiveCSV|fetchGithubCache|reconcilePendingWrites|script\.google\.com|docs\.google\.com/);
+  assert.doesNotMatch(ops, /getWriteUrl/);
   assert.equal(manifest.theme_color, '#0EA5E9');
   assert.match(app, /\$\{escapeHtml\(c\.label\)\}/);
-  assert.match(app, /T12:00:00\+07:00/);
   assert.match(deploy, /data-adapter\.js/);
+  assert.doesNotMatch(deploy, /data\*\.json|form-options\.json/);
   assert.match(deploy, /cron: '0 18 \* \* \*'/);
   assert.match(deploy, /sync-reference-data/);
+
+  for (const legacy of [
+    'SETUP-EDIT.md',
+    'data.json',
+    'data.meta.json',
+    'data.quality.json',
+    'form-options.json',
+    'scripts/fetch-data.js',
+    'scripts/fetch-form-options.js',
+    'scripts/migrate-to-supabase.js',
+    'scripts/sheet-validator.gs',
+    'scripts/write-proxy.gs',
+  ]) {
+    assert.equal(existsSync(join(ROOT, legacy)), false, `${legacy} should be removed`);
+  }
 });

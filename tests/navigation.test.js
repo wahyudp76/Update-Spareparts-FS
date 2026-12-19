@@ -13,7 +13,7 @@ const sidebar =
 const bottomNav =
   html.match(/<nav class="bottom-nav"[\s\S]*?<\/nav>/)?.[0] ?? "";
 const moreStart = html.indexOf('<section class="more-sheet"');
-const moreEnd = html.indexOf("<!-- Setup banner", moreStart);
+const moreEnd = html.indexOf("<!-- Edit Modal", moreStart);
 const moreSheet =
   moreStart >= 0 && moreEnd >= 0 ? html.slice(moreStart, moreEnd) : "";
 const expectedViews = [

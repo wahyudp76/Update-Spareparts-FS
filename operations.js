@@ -137,7 +137,7 @@ const Operations = (() => {
             ${section(`Tindak lanjut · terlama dahulu ${band ? ' / ' + band + ' hari' : ''}`, table(['Umur', 'Inspeksi', 'Lokasi', 'Kerusakan', 'Tingkat', 'PIC', 'Sparepart', 'PR', 'Target'], queue.map(({ d, age, severity, pic, late }, i) => `<tr><td><b>${age} hari</b></td><td>${h(d.tanggalInspeksi)}</td><td><button onclick="Operations.detail(${i})">${h(d.lokasi)}</button></td><td>${h(d.damageType)}<small>${h(d.keterangan)}</small></td><td>${tingkatBadge(severity)}</td><td>${h(pic)}</td><td>${h(d.sparepart)}</td><td>${h(d.prNumber || '—')}</td><td>${late ? `<b class="danger">Lewat ${age - Metrics.targets[severity]} hari</b>` : 'Dalam target'}</td></tr>`).join('')))}</div>`;
   }
   function report(d) {
-    if (getWriteUrl()) openEditModalRaw(rawIndexOf(d));
+    if (canWrite()) openEditModalRaw(rawIndexOf(d));
     else openDamageDetail(d.damageType);
   }
   function download() {

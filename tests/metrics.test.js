@@ -72,7 +72,15 @@ test('CSV quotes text and escapes spreadsheet formulas', () => {
   assert.equal(M.csvCell('a"b'), '"a""b"');
 });
 test('snapshot reconciles by PIC and division, without depending on live totals', () => {
-  const rows = prepare(require('../data.json'));
+  const fixture = [
+    row(1, { divisi: 'PG2', pic: 'Internal', status: 'Selesai', tingkat: 'Ringan', prNumber: null }),
+    row(5, { divisi: 'PG2', pic: 'Sumur Bor', status: 'Belum Ditangani', tingkat: 'Berat', prNumber: '11095745' }),
+    row(10, { divisi: 'FM4', pic: 'Maintenance', status: 'Belum Ditangani', tingkat: 'Sedang', prNumber: null }),
+    row(18, { divisi: 'FM4', pic: 'Internal', status: 'Selesai', tingkat: 'Berat', prNumber: '11097122' }),
+    row(32, { divisi: 'OP2', pic: 'Cogen', status: 'Belum Ditangani', tingkat: 'Berat', prNumber: null }),
+    row(2, { divisi: 'OP2', pic: 'Engineering', status: 'Selesai', tingkat: 'Ringan', prNumber: null }),
+  ];
+  const rows = prepare(fixture);
   assert.ok(rows.every((r) => Number.isFinite(r.age)));
   for (const key of [(r) => r.pic, (r) => r.d.divisi]) {
     const groups = [...M.group(rows, key).values()].map(M.summarize);

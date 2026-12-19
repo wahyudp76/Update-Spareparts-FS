@@ -1,16 +1,16 @@
 // PG2 Dashboard service worker — network-first with robust cache-busting
-const CACHE = 'pg2-dashboard-v73';
+const CACHE = 'pg2-dashboard-v74';
 const CACHE_PREFIX = 'pg2-dashboard-v';
 const ASSETS = [
   './',
   './index.html',
-  './data-adapter.js?v=73',
-  './app.js?v=73',
-  './operations.js?v=73',
-  './ops-metrics.js?v=73',
-  './operations.css?v=73',
-  './config.js?v=73',
-  './assets/tailwind.css?v=73',
+  './data-adapter.js?v=74',
+  './app.js?v=74',
+  './operations.js?v=74',
+  './ops-metrics.js?v=74',
+  './operations.css?v=74',
+  './config.js?v=74',
+  './assets/tailwind.css?v=74',
   './manifest.webmanifest',
   './assets/icon.svg',
   './assets/icon-maskable.svg',
@@ -19,7 +19,6 @@ const ASSETS = [
   './assets/icon-192.png',
   './assets/apple-touch-icon.png'
 ];
-// data.json TIDAK di-precache: selalu diambil fresh dari jaringan.
 
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
@@ -44,12 +43,6 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-
-  // Jangan intercept POST/call ke script.google.com (endpoint write)
-  if (url.hostname === 'script.google.com') return;
-
-  // Jangan intercept request ke Google Sheets (export CSV)
-  if (url.hostname === 'docs.google.com') return;
 
   // Jangan intercept request API / RPC / Edge Function Supabase
   if (url.hostname.endsWith('.supabase.co')) return;
